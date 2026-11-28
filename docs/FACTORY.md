@@ -167,6 +167,24 @@ main in, resolve it and push, twice at most. The fix runs in a second, dispatche
 the Claude action can't run on a push (a test holds every workflow to that), and that run is let through as GitHub Actions' own, since the push run's token starts it. The friction log is the usual culprit: every pull request
 appends to its end, and the resolution is always to keep every line.
 
+**A migration that now sorts too early gets a fresh name** (`src/lib/ci/migration-order.ts`). Supabase
+applies migrations in name order and refuses one that sorts before a migration already live. Two pull
+requests built side by side can each pass the guard and still merge that way, because the second was
+checked against the main of its time. So the same run also looks at each open pull request's new
+migrations: when one sorts at or before main's newest, the pull request is told, and on your own
+`claude/` branches Claude renames all of its new migrations, in order, to one second after main's newest,
+then pushes (twice at most). Claude pushes because only its push re-runs the guard.
+
+**When a release stops on an older migration.** If one slips through anyway, Release stops at
+`supabase db push` ("Found local migration files to be inserted before the last migration on remote
+database"), production keeps the old deployment, and the run's error names the stuck migrations. Check
+each one against the migrations applied after it: it must not create, alter or replace a table, column,
+function or policy that a later, applied migration also changes, or applying it now would undo that
+change. When none overlaps, run Release from the Actions tab with "Include older migrations" ticked,
+once (`supabase db push --include-all`). When one does overlap, don't: add a new migration that brings
+the database to the intended state, and fix the stuck one's pull request before merging anything else.
+A push to main never includes older migrations.
+
 Fork pull requests are never touched, and the log is read as data. The Integration job also retries
 starting the database itself, since a port clash there failed two pull requests in a row.
 
