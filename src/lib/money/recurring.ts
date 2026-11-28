@@ -47,6 +47,12 @@ export type Bill = {
   expectedPence: number;
   variable: boolean;
   category: string | null;
+  /**
+   * Other bills categories it covers: the one its latest payment landed in (a bill sorted
+   * into Subscriptions keeps its payments' first category), or, for a regular cost's
+   * made-up bill, what the bill it replaces covered. Listing still goes by `category`.
+   */
+  covers?: string[];
   status: "active" | "ignored" | "ended";
   addedBy: "engine" | "owner" | "claude";
   createdAt: string;
@@ -406,6 +412,9 @@ export function parseBill(r: Row): Bill {
     expectedPence: num(r.expected_pence) ?? 0,
     variable: r.variable === true,
     category: str(r.category),
+    ...("covers" in r && {
+      covers: Array.isArray(r.covers) ? r.covers.filter((c): c is string => typeof c === "string") : [],
+    }),
     status: status === "ignored" || status === "ended" ? status : "active",
     addedBy: by === "owner" || by === "claude" ? by : "engine",
     createdAt: str(r.created_at) ?? "",

@@ -28,6 +28,7 @@ import { addDays, weekdayIndex } from "../dates/week.ts";
 import { withDebtEnds, type Allocation } from "./allocate.ts";
 import {
   allowanceFrom,
+  coveredBy,
   cyclePayday,
   nextPayday,
   parseBudget,
@@ -175,7 +176,9 @@ export function withCost(data: BudgetData, g: Goal, start: string, today: string
           expectedPence: pence ?? r.costPence,
           variable: false,
           // Never a category: a bills category with a bill found stops counting its month.
+          // It covers what the bill it replaces covered, so that budget doesn't come back.
           category: null,
+          ...(replaced && { covers: coveredBy(replaced) }),
           status: "active",
           addedBy: "owner",
           createdAt: "",
