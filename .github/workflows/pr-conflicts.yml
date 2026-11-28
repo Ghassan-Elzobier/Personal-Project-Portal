@@ -2,6 +2,10 @@
 # checked for a merge conflict. The ones that now conflict are told which files
 # and, on the owner's own claude/ branches, Claude merges main in, resolves the
 # conflict and pushes to the same branch, at most twice per pull request.
+# The same goes for a pull request whose new migration now sorts at or before
+# main's newest (the guard fails it, and a release would stop on it): Claude gives
+# it the fresh name the script worked out (src/lib/ci/migration-order.ts). Claude
+# pushes, rather than this workflow's token, because only its push re-runs the guard.
 # The Claude action refuses push events, so a push run only checks and, when
 # there is something to fix, dispatches a second run of this workflow, which
 # checks again and resolves (src/lib/ci/conflict-dispatch.test.ts holds that).
@@ -50,7 +54,7 @@ jobs:
         run: gh workflow run pr-conflicts.yml --ref main --repo "$GITHUB_REPOSITORY"
 
   resolve:
-    name: Resolve the conflict on #${{ matrix.item.pr }}
+    name: Bring #${{ matrix.item.pr }} up to date with main
     needs: check
     # Never on a push, which the Claude action refuses: the push run dispatches a run for this.
     if: github.event_name != 'push' && needs.check.outputs.fix != '' && needs.check.outputs.fix != '[]'
@@ -89,17 +93,21 @@ jobs:
           # named here. Only this repository's workflows can start one with that actor.
           allowed_bots: github-actions
           prompt: |
-            Pull request #${{ matrix.item.pr }} now conflicts with main. You are on its branch.
+            Pull request #${{ matrix.item.pr }} is out of date with main after another one merged. You are on its branch.
 
             1. `git fetch origin main`, then `git merge origin/main` (a merge, never a rebase: the branch
                is already pushed and force-pushing is blocked).
             2. Resolve every conflict by keeping both sides' intent. In docs/factory/friction.md both
                sides only add lines: keep every line from both. Never drop another pull request's
                change, and never weaken, skip or delete a test to make it merge.
-            3. Run `npm run check` until it passes, commit the merge, and push to this branch
+            3. Migrations to rename, because they now sort at or before main's newest: ${{ matrix.item.renames || 'none' }}.
+               For each `old -> new`, `git mv supabase/migrations/old supabase/migrations/new`, and change
+               any reference to the old name in this pull request's own files. Rename only these: never
+               a migration that is on main.
+            4. Run `npm run check` and `npm run guard` until they pass, commit, and push to this branch
                (`git push origin HEAD:${{ matrix.item.branch }}`).
-            4. Comment on the pull request in one or two sentences: which files conflicted and how you
-               resolved them. If you cannot resolve it safely, say why instead.
+            5. Comment on the pull request in one or two sentences: which files conflicted and how you
+               resolved them, and which migrations you renamed. If you cannot do it safely, say why instead.
 
             Never merge the pull request, never push to main.
           claude_args: >-
