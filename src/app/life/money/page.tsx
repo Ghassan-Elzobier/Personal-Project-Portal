@@ -263,8 +263,9 @@ function ThisWeek({ view: v, today, shop }: { view: BudgetView; today: string; s
             </div>
           </dl>
           <p className="mt-2 text-xs text-faint">
-            Bills Money found count on their own days up to payday. Any other bill or savings budget counts for each
-            month up to payday, less what has gone out this month. Today is {longDay(today)}.
+            Bills Money found count on their own days before payday; one due on payday comes out of that pay. Any other
+            bill or savings budget counts for each month up to payday, less what has gone out this month. Today is{" "}
+            {longDay(today)}.
             {v.stillToPay.some((c) => c.typical) &&
               " A bill with no budget that Money can't find on a steady day counts at its typical month: see Bills."}
           </p>
