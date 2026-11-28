@@ -25,3 +25,5 @@ test-results/
 
 # What an R&D build asks its pull request to say (rnd-build.yml); opened by the next job.
 .rnd-pr/
+# What an @claude build on an issue asks its pull request to say (claude.yml); opened by its open job.
+.claude-pr/
