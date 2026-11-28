@@ -24,6 +24,8 @@ export type Apply = {
   set_aside?: { goal: number; pence: number }[];
   /** The real bill found for a regular cost (ongoing.ts), stored on the goal once. */
   goal_bills?: { goal: number; bill: number }[];
+  /** The start seen in an undated regular cost's payments (ongoing.ts, seenStart). */
+  goal_starts?: { goal: number; on: string }[];
   /** Last week as it closed, for the weekly summary. */
   last_week?: {
     week: string;

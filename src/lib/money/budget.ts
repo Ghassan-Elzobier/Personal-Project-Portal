@@ -261,7 +261,14 @@ export type Regular = {
   estimated: boolean;
   /** The real bill the engine adopted for it, once it has been paid a few times. */
   billId: number | null;
-  /** Payments since a week before the start that look like it (merchant: a key, or a number for Claude). */
+  /** The engine set the start from the payments (seenStart): the owner can say it hasn't started. */
+  startSeen?: boolean;
+  /** With no start: the day payments are read from for one (the day it was added, or the owner's "not started" day). */
+  seenFrom?: string | null;
+  /**
+   * Payments that look like it (merchant: a key, or a number for Claude): since a week
+   * before the start, or with no start since seenFrom, never to the bill it replaces.
+   */
   payments: { on: string; pence: number; merchant: string | null }[];
 };
 
@@ -770,6 +777,8 @@ function parseRegular(g: Row): Regular {
     weekday: num(g.weekday),
     estimated: g.estimated === true,
     billId: num(g.bill_id),
+    startSeen: g.start_seen === true,
+    seenFrom: str(g.seen_from),
     payments: (Array.isArray(g.payments) ? (g.payments as Row[]) : []).map((p) => ({
       on: str(p.on) ?? "",
       pence: num(p.pence) ?? 0,

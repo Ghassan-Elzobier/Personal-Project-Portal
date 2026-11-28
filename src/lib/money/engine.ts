@@ -3,7 +3,7 @@ import { addDays } from "../dates/week";
 import { decide } from "./autopilot";
 import { mondayOf, monthStart, parseBudget } from "./budget";
 import { spotPay } from "./forecast";
-import { billsToStore, withOngoing } from "./ongoing";
+import { billsToStore, startsToStore, withOngoing } from "./ongoing";
 import { adoptions, billAlerts, findBills, parseBill, parsePayments } from "./recurring";
 import * as store from "./store";
 
@@ -57,7 +57,8 @@ export async function runEngine(today: string, key?: string): Promise<{ adopted:
   // The plan, on the numbers as they now stand.
   const budget = ((await store.engineBudget(monthStart(today), mondayOf(today), key)) ?? {}) as Row;
   const s = (budget.settings ?? {}) as Row;
-  // Regular costs count as bills from their start (ongoing.ts); a real bill found for one is stored on it.
+  // Regular costs count as bills from their start (ongoing.ts); a real bill found for one is
+  // stored on it, and so is a start seen in the payments of one with no start day.
   const data = withOngoing(parseBudget(budget), today);
   const { apply, alerts: goalAlerts } = decide(
     data,
@@ -67,6 +68,8 @@ export async function runEngine(today: string, key?: string): Promise<{ adopted:
   );
   const goalBills = billsToStore(data);
   if (goalBills.length) apply.goal_bills = goalBills;
+  const goalStarts = startsToStore(data);
+  if (goalStarts.length) apply.goal_starts = goalStarts;
   if (Object.keys(apply).length) await store.engineApply(apply, key);
   if (goalAlerts.length) raised += await store.raiseAlerts(goalAlerts, key);
   return { adopted, alerts: raised };

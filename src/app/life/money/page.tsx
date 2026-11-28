@@ -62,6 +62,7 @@ import {
   addSuggestedGoals,
   answerBill,
   moveGoal,
+  notStarted,
   orderDebts,
   removeGoal,
   removeIncome,
@@ -757,14 +758,16 @@ function costLine(p: OngoingPlan): string {
 function RegularFit({ plan: p, today }: { plan: OngoingPlan; today: string }) {
   const when = (day: string | null) => (day ? `from ${dayMonth(day)}` : "not within a year");
   const lines: { text: string; warn?: boolean }[] = [];
-  if (p.startOn)
+  if (p.startOn) {
     lines.push({
       text: `${p.startOn <= today ? "Started" : "Starts"} on ${dayMonth(p.startOn)}${
         p.startHolds === false ? `: it doesn't hold then. At your plan it fits ${when(p.fitsFrom)}` : ""
       }`,
       warn: p.startHolds === false,
     });
-  else if (p.fitsFrom) lines.push({ text: `Fits from payday ${dayMonth(p.fitsFrom)}` });
+    // A start Money saw in the payments says so, beside it.
+    if (p.startSeen) lines.push({ text: "seen in your payments" });
+  } else if (p.fitsFrom) lines.push({ text: `Fits from payday ${dayMonth(p.fitsFrom)}` });
   else lines.push({ text: "Doesn't fit within a year", warn: true });
   if (p.atPace) lines.push({ text: `At your recent pace: ${when(p.atPace.fitsFrom)}` });
   if (!p.startOn && !p.fitsFrom) {
@@ -773,7 +776,7 @@ function RegularFit({ plan: p, today }: { plan: OngoingPlan; today: string }) {
   }
   if (p.maxPence !== null) lines.push({ text: `Fits at up to ${pounds(p.maxPence)} from the next payday` });
   if (p.slows.length) lines.push({ text: `${p.slows.join(", ")} ${p.slows.length === 1 ? "slows" : "slow"} down` });
-  if (p.paid) lines.push({ text: "Seen in your payments" });
+  if (p.paid && !p.startSeen) lines.push({ text: "Seen in your payments" });
   return (
     <p className="text-xs text-muted tabular-nums">
       {lines.map((l, i) => (
@@ -892,6 +895,15 @@ function Goals({ budget, ongoing, today }: { budget: BudgetData; ongoing: Ongoin
                   </span>
                 </div>
                 {regular && <RegularFit plan={regular} today={today} />}
+                {regular?.startSeen && (
+                  <ActionButton
+                    action={notStarted.bind(null, g.id)}
+                    className="btn-soft px-2 py-1 text-xs"
+                    done="Not started: it counts from when it fits."
+                  >
+                    Not started yet
+                  </ActionButton>
+                )}
                 {g.kind !== "debt" && target > 0 && <Bar share={now / target} />}
                 {s && (
                   <p className={`text-xs tabular-nums ${s.slipped ? "text-coral" : "text-muted"}`}>

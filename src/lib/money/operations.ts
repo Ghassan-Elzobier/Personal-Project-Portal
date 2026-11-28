@@ -470,6 +470,17 @@ async function saveRegular(name: string, input: GoalInput): Promise<Result> {
   return {};
 }
 
+/**
+ * A regular cost Money saw start in the payments hasn't started: no start day, and the
+ * payments up to today never count as one again.
+ */
+export function notStarted(id: number): Promise<Result> {
+  return run(async () => {
+    await store.saveGoal({ id, start_on: null, look_from: dateIn(now(), timeZone()) });
+    return {};
+  });
+}
+
 export function removeGoal(id: number): Promise<Result> {
   return run(async () => {
     await store.removeGoal(id);
