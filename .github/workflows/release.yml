@@ -12,6 +12,11 @@
 # docs/RESTORE.md is the way back. Until the repository variable BACKUP_PUBLIC_KEY
 # is set, migrations run without a copy and the run says so.
 #
+# Supabase refuses a migration that sorts before one already applied. If two pull
+# requests merged in that order anyway, the release stops and names them: check
+# them, then run this by hand with "Include older migrations" ticked, once
+# (docs/FACTORY.md, "When a release stops on an older migration").
+#
 # The job is skipped until the repository variable SUPABASE_PROJECT_REF is set.
 name: Release
 
@@ -19,6 +24,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      include_older:
+        description: "Include older migrations: also apply ones that sort before the last one applied (check them first, docs/FACTORY.md)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -82,9 +92,17 @@ jobs:
       - name: Say that these migrations run without a backup
         if: steps.pending.outputs.any == 'true' && vars.BACKUP_PUBLIC_KEY == ''
         run: echo "::warning title=No backup before migrating::Set the repository variable BACKUP_PUBLIC_KEY to keep a copy of the data before each migration (docs/RESTORE.md)."
+      # Only by hand, when asked: a push to main never applies an out-of-order migration.
+      - name: Apply older migrations too
+        if: inputs.include_older
+        run: npx supabase db push --remote --yes --include-all
       # Runs only when every step above passed: a failed backup stops the migration.
       - name: Apply them
         run: npx supabase db push --remote --yes
+        id: apply
+      - name: Name the migrations that stopped it
+        if: failure() && steps.apply.outcome == 'failure'
+        run: node --experimental-strip-types --no-warnings scripts/release-stuck.mjs
       - name: Tell Vercel how it went
         if: always()
         run: |
