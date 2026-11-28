@@ -26,8 +26,10 @@ import {
   type Goal,
   type Typical,
 } from "@/lib/money/budget";
+import { chartGoals, payChanges, payPie, type PayPie } from "@/lib/money/charts";
 import {
   FORECAST_DAYS,
+  forecast,
   floorOutlook,
   keepsAbove,
   paceOutlook,
@@ -36,6 +38,7 @@ import {
   type Forecast,
   type Move,
   type PaceOutlook,
+  YEAR_DAYS,
 } from "@/lib/money/forecast";
 import { RAISE_SHARES } from "@/lib/money/operations";
 import { weekSummary, type WeekSummary } from "@/lib/money/summary";
@@ -49,7 +52,8 @@ import { lunchflowReady } from "@/lib/money/lunchflow";
 import { nextDue, yearlyPence, type Bill } from "@/lib/money/recurring";
 import { subscriptions, type SubscriptionRow } from "@/lib/money/subscriptions";
 import { ago, alertText, feedNote, monthView, pounds, type MoneyState, type Txn } from "@/lib/money/state";
-import { Empty, ErrorNote, Fold } from "@/components/ui";
+import { Donut, type DonutSlice } from "@/components/donut";
+import { Empty, ErrorNote, Fold, ToggleChip } from "@/components/ui";
 import { ActionButton } from "../kit";
 import { LifeHeader } from "../parts";
 import {
@@ -67,11 +71,13 @@ import {
   removeIncome,
   saveRaiseShare,
   setBill,
+  setChartGoal,
   setClaudeAccess,
   setWeeklyAmount,
   sortBill,
 } from "./actions";
-import { ForecastChart } from "../chart";
+import { ForecastChart, paceOffChart } from "../chart";
+import { ChartGoals } from "./chart-goals";
 import { ConnectBank } from "./connect";
 import { DebtForm } from "./debt-form";
 import { GoalForm } from "./goal-form";
@@ -104,8 +110,12 @@ const ACCESS: { level: MoneyState["claudeAccess"]; name: string; text: string }[
   },
 ];
 
-export default async function MoneyPage() {
-  const [, loaded, life] = await Promise.all([requireOwner(), loadMoney(), loadLife()]);
+/** How far ahead the forecast card looks: 13 weeks, or a year (`?ahead=year`). */
+type Period = "weeks" | "year";
+
+export default async function MoneyPage({ searchParams }: { searchParams: Promise<{ ahead?: string }> }) {
+  const [, loaded, life, query] = await Promise.all([requireOwner(), loadMoney(), loadLife(), searchParams]);
+  const period: Period = query.ahead === "year" ? "year" : "weeks";
   if (loaded.error !== undefined) {
     return (
       <div className="space-y-6">
@@ -136,8 +146,18 @@ export default async function MoneyPage() {
       {connected && (
         <Summary s={weekSummary(loaded.budget, loaded.view, loaded.forecast, loaded.today)} today={loaded.today} />
       )}
-      {connected && loaded.forecast && <Ahead f={loaded.forecast} budget={loaded.budget} today={loaded.today} />}
-      {connected && <Goals budget={loaded.budget} ongoing={loaded.ongoing} today={loaded.today} />}
+      {connected && loaded.forecast && (
+        <Ahead
+          budget={loaded.budget}
+          charts={loaded.charts}
+          without={loaded.without}
+          period={period}
+          today={loaded.today}
+        />
+      )}
+      {connected && (
+        <Goals budget={loaded.budget} ongoing={loaded.ongoing} without={loaded.without} today={loaded.today} />
+      )}
       {connected && <PlannedPurchases budget={loaded.budget} today={loaded.today} />}
       {connected && (
         <Subscriptions
@@ -156,7 +176,7 @@ export default async function MoneyPage() {
       {connected ? <Balances s={s} /> : <Connect again={s.connection?.status === "off"} />}
       {s.accounts.length > 0 && <ThisMonth s={s} />}
       {s.accounts.length > 0 && <Payments s={s} txns={loaded.txns} />}
-      {s.connection && <Pay budget={loaded.budget} today={loaded.today} />}
+      {s.connection && <Pay budget={loaded.budget} period={period} today={loaded.today} />}
       {s.connection && <Plan budget={loaded.budget} />}
       {s.connection && <Claude s={s} />}
       {s.connection && <Connection connected={connected} s={s} />}
@@ -599,31 +619,83 @@ function Summary({ s, today }: { s: WeekSummary; today: string }) {
   );
 }
 
-/** The next 13 weeks: the balance day by day, its lowest point, the paydays and each Monday's checkpoint. */
-function Ahead({ f, budget, today }: { f: Forecast; budget: BudgetData; today: string }) {
-  const bufferOn = (d: string) => (!budget.bufferFrom || budget.bufferFrom <= d ? budget.bufferPence : 0);
+/**
+ * The forecast: the next 13 weeks (with each Monday's checkpoint) or the year ahead, the
+ * balance day by day, its lowest point and the paydays; the goals it counts, each one
+ * a chip to leave it out; and where the pay of the period goes. Everything here is
+ * drawn from `charts`, the budget without the goals left out; the rest of the page
+ * counts every goal.
+ */
+function Ahead({
+  budget,
+  charts,
+  without,
+  period,
+  today,
+}: {
+  budget: BudgetData;
+  charts: BudgetData;
+  without: number[];
+  period: Period;
+  today: string;
+}) {
+  const year = period === "year";
+  const days = year ? YEAR_DAYS : FORECAST_DAYS;
+  // What the plan sends to savers and lenders each payday, as the forecast counts it.
+  const moves = paydayMoves(charts, today, days);
+  const f = forecast(charts, today, days, moves);
+  if (!f) return null;
+  const bufferOn = (d: string) => (!charts.bufferFrom || charts.bufferFrom <= d ? charts.bufferPence : 0);
   const low = f.lowest;
+  const last = f.points[f.points.length - 1];
   const under = low.pence < bufferOn(low.day);
   const unplanned = f.paydays.some((p) => p.pence === 0);
-  // What the plan sends to savers and lenders each payday, as the forecast counts it.
-  const moves = paydayMoves(budget, today);
-  const pace = paceOutlook(budget, today, moves);
+  const pace = paceOutlook(charts, today, moves, days);
   const showPace = pace !== null && Math.abs(pace.pace - pace.plan) >= PACE_MATCH_PENCE;
-  const best = floorOutlook(budget, today, moves);
+  const best = floorOutlook(charts, today, moves, days);
+  const offChart = showPace && paceOffChart(f.points, pace.points, best?.points, charts.bufferPence);
+  const goals = chartGoals(budget);
+  const left = goals.filter((g) => without.includes(g.id));
+  const span = year ? "a year" : "13 weeks";
   return (
     <section aria-labelledby="ahead-title" className="space-y-3 card-life">
-      <h2 id="ahead-title" className="font-semibold">
-        The next 13 weeks
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="ahead-title" className="font-semibold">
+          {year ? "The year ahead" : "The next 13 weeks"}
+        </h2>
+        <div role="group" aria-label="How far ahead" className="flex gap-2">
+          <ToggleChip space="life" href="/life/money" active={!year}>
+            13 weeks
+          </ToggleChip>
+          <ToggleChip space="life" href="/life/money?ahead=year" active={year}>
+            Year
+          </ToggleChip>
+        </div>
+      </div>
+      {left.length > 0 && (
+        <div className="space-y-2 rounded-xl bg-sand/10 px-3 py-2.5 ring-1 ring-sand/30">
+          <p className="text-sm text-body">
+            Without: {left.map((g) => g.name).join(", ")}. Only the charts leave {left.length === 1 ? "it" : "them"}{" "}
+            out; your plan still counts {left.length === 1 ? "it" : "them"}.
+          </p>
+          <ActionButton
+            action={setChartGoal.bind(null, null, true)}
+            className="btn-soft px-3 py-1.5 text-sm"
+            done="Every goal is back in the charts."
+          >
+            Put every goal back
+          </ActionButton>
+        </div>
+      )}
       <ForecastChart
         points={f.points}
-        buffer={budget.bufferPence}
-        bufferFrom={budget.bufferFrom}
+        buffer={charts.bufferPence}
+        bufferFrom={charts.bufferFrom}
         lowest={low}
         paydays={f.paydays.map((p) => p.day)}
         pace={showPace ? pace.points : undefined}
         best={best?.points}
-        label={`Your balance day by day for 13 weeks. Lowest ${pounds(low.pence)} on ${longDay(low.day)}.${showPace ? ` Dashed: at your recent pace, lowest ${pounds(pace.lowest.pence)}.` : ""}${best ? ` Dotted: spending ${pounds(best.floor)} a week, lowest ${pounds(best.lowest.pence)}.` : ""}`}
+        label={`Your balance day by day for ${span}. Lowest ${pounds(low.pence)} on ${longDay(low.day)}.${showPace ? ` Dashed: at your recent pace, lowest ${pounds(pace.lowest.pence)}.` : ""}${best ? ` Dotted: spending ${pounds(best.floor)} a week, lowest ${pounds(best.lowest.pence)}.` : ""}`}
       />
       {best && (
         <p className="text-xs text-muted tabular-nums">
@@ -631,18 +703,24 @@ function Ahead({ f, budget, today }: { f: Forecast; budget: BudgetData; today: s
           {pounds(best.floor)} a week, lowest {pounds(best.lowest.pence)} on {longDay(best.lowest.day)}.
         </p>
       )}
+      {offChart && (
+        <p className="text-xs text-muted">
+          The dashed line runs below the foot of the chart, so your plan stays readable.
+        </p>
+      )}
       <p className={`text-sm tabular-nums ${under ? "text-coral" : "text-body"}`}>
         Lowest: {pounds(low.pence)} on {longDay(low.day)}
         {!under ? "." : low.pence < 0 ? ", overdrawn." : ", under your buffer."}
       </p>
-      {pace && <Pace pace={pace} f={f} budget={budget} today={today} moves={moves} />}
-      {f.paydays.length > 0 && (
-        <p className="text-sm text-muted tabular-nums">
-          Pay: {f.paydays.map((p) => `${dayMonth(p.day)} ${p.pence > 0 ? pounds(p.pence) : "not planned"}`).join(" · ")}
+      {year && (
+        <p className="text-sm text-body tabular-nums">
+          On {longDay(last.day)} {last.day.slice(0, 4)}: {pounds(last.pence)}.
         </p>
       )}
+      {pace && <Pace pace={pace} f={f} budget={charts} today={today} moves={moves} live={left.length === 0} />}
+      {f.paydays.length > 0 && <p className="text-sm text-muted tabular-nums">Pay: {payLine(f, year)}</p>}
       {unplanned && <p className="text-sm text-muted">Add your pay under Your pay below to see it in the forecast.</p>}
-      {f.checkpoints.length > 0 && (
+      {!year && f.checkpoints.length > 0 && (
         <Fold title="Monday checkpoints">
           <dl className="mt-2 space-y-1 tabular-nums">
             {f.checkpoints.map((c) => (
@@ -657,9 +735,89 @@ function Ahead({ f, budget, today }: { f: Forecast; budget: BudgetData; today: s
           </p>
         </Fold>
       )}
+      {goals.length > 0 && (
+        <div className="space-y-2 border-t border-white/10 pt-3">
+          <p className="text-sm text-body">Goals in the charts. Untick one to see your money without it.</p>
+          <ChartGoals goals={goals.map((g) => ({ id: g.id, name: g.name, on: !without.includes(g.id) }))} />
+        </div>
+      )}
+      <PayShare pie={payPie(charts, today, days)} span={span} />
     </section>
   );
 }
+
+/** The pay line: each payday over 13 weeks, or over a year the pay a month and when it changes. */
+function payLine(f: Forecast, year: boolean): string {
+  const said = (pence: number) => (pence > 0 ? pounds(pence) : "not planned");
+  if (!year) return f.paydays.map((p) => `${dayMonth(p.day)} ${said(p.pence)}`).join(" · ");
+  return payChanges(f.paydays)
+    .map((p, i) =>
+      i === 0 ? `${said(p.pence)}${p.pence > 0 ? " a month" : ""}` : `${said(p.pence)} from ${dayMonth(p.day)}`,
+    )
+    .join(" · ");
+}
+
+/** Each pie slice keeps its own hue where it can: weekly spending mint, what's left aqua, saving lilac. */
+const SLICE_TONE: Record<string, DonutSlice["tone"]> = {
+  weekly: "mint",
+  left: "aqua",
+  "group:Saving": "lilac",
+};
+
+/**
+ * Where the pay of the period goes, as each payday shares it out: a donut with its
+ * legend, and the same in words.
+ */
+function PayShare({ pie, span }: { pie: PayPie | null; span: string }) {
+  return (
+    <div className="space-y-3 border-t border-white/10 pt-3">
+      <h3 className="text-sm font-semibold">Where your pay goes</h3>
+      {pie === null ? (
+        <Empty>
+          No pay planned in the {span === "a year" ? "year" : "13 weeks"} yet.{" "}
+          <a href="#pay-title" className="text-mint underline">
+            Add it under Your pay
+          </a>{" "}
+          to see where it goes.
+        </Empty>
+      ) : (
+        <>
+          <Donut
+            slices={pie.slices.map((sl) => ({
+              key: sl.key,
+              name: sl.name,
+              percent: sl.percent,
+              value: `${pounds(sl.monthlyPence)} a month`,
+              tone: SLICE_TONE[sl.key],
+              items: sl.items.map((it) => ({ name: it.name, value: `${pounds(it.monthlyPence)} a month` })),
+            }))}
+            centre={pounds0(Math.round(pie.payPence / pie.months))}
+            centreNote="pay a month"
+            label={`Where your pay goes over ${span}: ${pie.slices.map((sl) => `${sl.name} ${sl.percent}%`).join(", ")}.`}
+          />
+          <p className="text-sm text-body tabular-nums">{shareWords(pie)}</p>
+          {pie.overPence > 0 && (
+            <p className="text-sm text-coral tabular-nums">
+              {pounds(pie.overPence)} more goes out than the pay brings in over {span}: the slices are shares of what
+              goes out.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The pie in one sentence: the share on costs, on weekly spending, to goals, and what's left. */
+function shareWords(pie: PayPie): string {
+  const w = pie.words;
+  const parts = [`${w.costs}% goes on costs`, `${w.weekly}% on weekly spending`, `${w.goals}% to goals`];
+  if (pie.overPence > 0) return `Of what goes out, ${parts.slice(0, 2).join(", ")} and ${parts[2]}.`;
+  return `Of your pay, ${parts.join(", ")} and ${w.left}% is left.`;
+}
+
+/** Whole pounds, for the middle of the donut. */
+const pounds0 = (pence: number) => `£${Math.round(pence / 100).toLocaleString("en-GB")}`;
 
 /**
  * The plan beside what you really spend: the balance at your recent pace, and when that
@@ -672,19 +830,22 @@ function Pace({
   budget,
   today,
   moves,
+  live,
 }: {
   pace: PaceOutlook;
   f: Forecast;
   budget: BudgetData;
   today: string;
   moves: Move[];
+  /** Whether to offer to live on the amount that keeps you above: never while a goal is left out (a what-if). */
+  live: boolean;
 }) {
   if (Math.abs(pace.pace - pace.plan) < PACE_MATCH_PENCE)
     return <p className="text-sm text-muted">Your recent pace matches your plan.</p>;
   const payday = nextPayday(today, budget.paydayRule, budget.firstPayday);
   const above = budget.bufferPence > 0 ? "above your buffer" : "above £0";
   const planHolds = !f.underBuffer.some((d) => d < payday);
-  const amount = pace.shortBeforePayday ? keepsAbove(budget, today, moves) : null;
+  const amount = live && pace.shortBeforePayday ? keepsAbove(budget, today, moves) : null;
   const floor = budget.weeklyFloorPence ?? null;
   return (
     <div className="space-y-2">
@@ -789,7 +950,18 @@ function RegularFit({ plan: p, today }: { plan: OngoingPlan; today: string }) {
  * What the money is for, in order, and how the next payday shares the pay out: each
  * goal's progress and pace, then what to move where on payday.
  */
-function Goals({ budget, ongoing, today }: { budget: BudgetData; ongoing: OngoingPlan[]; today: string }) {
+function Goals({
+  budget,
+  ongoing,
+  without,
+  today,
+}: {
+  budget: BudgetData;
+  ongoing: OngoingPlan[];
+  /** Goals left out of the charts: still in the plan, marked here. */
+  without: number[];
+  today: string;
+}) {
   const goals = (budget.goals ?? []).filter((g) => g.status === "active");
   const payday = cyclePayday(budget, today);
   const plan = allocate(budget, payday);
@@ -890,6 +1062,9 @@ function Goals({ budget, ongoing, today }: { budget: BudgetData; ongoing: Ongoin
                     </ActionButton>
                   </span>
                 </div>
+                {without.includes(g.id) && (
+                  <p className="text-xs text-sand">Left out of the charts above; the plan still counts it.</p>
+                )}
                 {regular && <RegularFit plan={regular} today={today} />}
                 {g.kind !== "debt" && target > 0 && <Bar share={now / target} />}
                 {s && (
@@ -1147,7 +1322,7 @@ function RaiseShare({ chosen }: { chosen: number | null }) {
  * When you're paid and what you get, in one place: the payday rule and first payday,
  * then the take-home on each payday from a payday on, and the latest pay that came in.
  */
-function Pay({ budget, today }: { budget: BudgetData; today: string }) {
+function Pay({ budget, period, today }: { budget: BudgetData; period: Period; today: string }) {
   const steps = budget.income ?? [];
   const rule = budget.paydayRule;
   const paydays: { day: string; label: string }[] = [];
@@ -1155,7 +1330,8 @@ function Pay({ budget, today }: { budget: BudgetData; today: string }) {
     p = nextPayday(p, rule, budget.firstPayday);
     paydays.push({ day: p, label: `${longDay(p)} ${p.slice(0, 4)}` });
   }
-  const chartEnd = addDays(today, FORECAST_DAYS - 1);
+  const weeksEnd = addDays(today, FORECAST_DAYS - 1);
+  const yearEnd = addDays(today, YEAR_DAYS - 1);
   const payday = { firstPayday: budget.firstPayday ?? "", paydayRule: rule };
   const planned = payIgnored(cyclePayday(budget, today), steps, budget.lastPay ?? null, rule);
   return (
@@ -1179,8 +1355,17 @@ function Pay({ budget, today }: { budget: BudgetData; today: string }) {
                   <span className="block text-sm tabular-nums">
                     {pounds(s.pence)} a month from {dayMonth(start)}
                   </span>
-                  {start > chartEnd && (
-                    <span className="block text-xs text-muted">Starts after the 13 weeks, so not in the chart yet</span>
+                  {start > yearEnd ? (
+                    <span className="block text-xs text-muted">
+                      Starts after the year ahead, so not in the chart yet
+                    </span>
+                  ) : (
+                    start > weeksEnd &&
+                    period === "weeks" && (
+                      <span className="block text-xs text-muted">
+                        Starts after the 13 weeks, so not in the chart yet: see it under Year
+                      </span>
+                    )
                   )}
                   {s.grossYearPence !== null && (
                     <span className="block text-xs text-muted tabular-nums">

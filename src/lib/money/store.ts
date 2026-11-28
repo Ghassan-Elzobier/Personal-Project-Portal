@@ -73,6 +73,11 @@ export const claudePlan = (changes: Record<string, unknown>) =>
   });
 
 export const readMoney = () => owner<unknown>("money_read");
+/** The goals the owner left out of the Money charts. */
+export const readChartsWithout = () => owner<number[] | null>("money_charts_without");
+/** Ticks a goal in or out of the Money charts; a null goal puts every goal back in. */
+export const setChartGoal = (goal: number | null, inCharts: boolean) =>
+  owner<void>("money_set_chart_goal", { p_goal: goal, p_in: inCharts });
 /** A pay step: take-home on each payday from a day on. */
 export const saveIncome = (step: { from_on: string; pence: number; gross_year_pence: number | null }) =>
   owner<number>("money_save_income", { p: step });

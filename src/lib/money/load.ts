@@ -9,7 +9,8 @@ import { paydayMoves } from "./moves";
 import { ongoingPlans, withOngoing, type OngoingPlan } from "./ongoing";
 import { prompts, type Prompt } from "./prompts";
 import { parseMoney, parseTransactions, type MoneyState, type Txn } from "./state";
-import { MoneyStoreError, readBudget, readMoney, readTransactions } from "./store";
+import { chartGoals, withoutGoals } from "./charts";
+import { MoneyStoreError, readBudget, readChartsWithout, readMoney, readTransactions } from "./store";
 
 /** How far back the Money page lists transactions. */
 const LIST_DAYS = 60;
@@ -22,6 +23,9 @@ export type MoneyPage = {
   forecast: Forecast | null;
   /** Each regular cost's card: when it fits, at the plan and at the recent pace. */
   ongoing: OngoingPlan[];
+  /** The goals the owner left out of the charts, and the budget the charts draw: without them. */
+  without: number[];
+  charts: BudgetData;
   today: string;
 };
 
@@ -29,14 +33,20 @@ export type MoneyPage = {
 export async function loadMoney(): Promise<(MoneyPage & { error?: undefined }) | { error: string }> {
   try {
     const today = dateIn(now(), timeZone());
-    const [money, txns, budget] = await Promise.all([
+    const [money, txns, budget, without] = await Promise.all([
       readMoney(),
       readTransactions(addDays(today, -LIST_DAYS)),
       readBudget(monthStart(today), mondayOf(today)),
+      readChartsWithout(),
     ]);
     // Every regular cost counted, as the engine and Claude count them.
     const read = parseBudget(budget);
     const data = withOngoing(read, today);
+    // The charts leave out the goals the owner unticked, before the regular costs are added.
+    const off = new Set((without ?? []).map(Number));
+    const left = chartGoals(read)
+      .filter((g) => off.has(g.id))
+      .map((g) => g.id);
     return {
       state: parseMoney(money),
       txns: parseTransactions(txns),
@@ -44,6 +54,8 @@ export async function loadMoney(): Promise<(MoneyPage & { error?: undefined }) |
       view: budgetView(data, today),
       forecast: forecast(data, today, FORECAST_DAYS, paydayMoves(data, today)),
       ongoing: ongoingPlans(read, today),
+      without: left,
+      charts: left.length ? withOngoing(withoutGoals(read, left), today) : data,
       today,
     };
   } catch (e) {

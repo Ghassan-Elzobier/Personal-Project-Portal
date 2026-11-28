@@ -144,6 +144,12 @@ export async function removeGoal(id: number) {
   return ops.removeGoal(Number(id));
 }
 
+export async function setChartGoal(id: number | null, inCharts: boolean) {
+  await requireOwner();
+  if (id !== null && !Number.isInteger(id)) return { error: "Pick a goal." };
+  return ops.setChartGoal(id, inCharts === true);
+}
+
 export async function moveGoal(id: number, step: number) {
   await requireOwner();
   return ops.moveGoal(Number(id), Number(step) < 0 ? -1 : 1);
