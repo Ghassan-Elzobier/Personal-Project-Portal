@@ -99,6 +99,8 @@ export function spotPay(
 }
 
 export const FORECAST_DAYS = 91;
+/** The year view of the forecast: 365 days. */
+export const YEAR_DAYS = 365;
 
 function daysIn(month: string): number {
   const [y, m] = month.split("-").map(Number);
@@ -396,12 +398,20 @@ function holdsToPayday(data: ForecastData, f: Forecast, payday: string): boolean
   return f.points.every((p) => p.day >= payday || p.pence >= bufferOn(data, p.day));
 }
 
-/** The forecast with the weekly amount spent at the recent pace. Null without a pace, a plan or a balance. */
-export function paceOutlook(data: ForecastData, today: string, moves: Move[] = []): PaceOutlook | null {
+/**
+ * The forecast with the weekly amount spent at the recent pace, over `days` (13 weeks,
+ * or the year). Null without a pace, a plan or a balance.
+ */
+export function paceOutlook(
+  data: ForecastData,
+  today: string,
+  moves: Move[] = [],
+  days = FORECAST_DAYS,
+): PaceOutlook | null {
   const pace = recentPace(data);
   const plan = allowanceFrom(data);
   if (pace === null || plan === null || data.balancePence === null) return null;
-  const f = forecast(withChange(data, today, { weeklyChangePence: pace - plan }), today, FORECAST_DAYS, moves)!;
+  const f = forecast(withChange(data, today, { weeklyChangePence: pace - plan }), today, days, moves)!;
   // The payday this cycle runs to, as the forecast puts its pay (an early pay counts as it).
   const next = cyclePayday(data, today);
   return {
@@ -428,11 +438,16 @@ export type FloorOutlook = {
  * The best case: the forecast with each week's spending kept to the plan's floor (the
  * least a week). Null without a floor below the weekly amount, or without a balance.
  */
-export function floorOutlook(data: ForecastData, today: string, moves: Move[] = []): FloorOutlook | null {
+export function floorOutlook(
+  data: ForecastData,
+  today: string,
+  moves: Move[] = [],
+  days = FORECAST_DAYS,
+): FloorOutlook | null {
   const floor = data.weeklyFloorPence ?? null;
   const plan = allowanceFrom(data);
   if (!floor || plan === null || floor >= plan || data.balancePence === null) return null;
-  const f = forecast(withChange(data, today, { weeklyChangePence: floor - plan }), today, FORECAST_DAYS, moves)!;
+  const f = forecast(withChange(data, today, { weeklyChangePence: floor - plan }), today, days, moves)!;
   return { floor, plan, points: f.points, lowest: f.lowest };
 }
 

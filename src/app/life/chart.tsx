@@ -113,7 +113,8 @@ const pounds0 = (pence: number) => {
 /**
  * A balance day by day (pence): the line, a dashed buffer line from the day it starts,
  * the lowest point marked (coral when it is under the buffer), and a tick at each payday.
- * `pace`, when given, is a second balance (at your recent spending), drawn dashed and muted.
+ * `pace`, when given, is a second balance (at your recent spending), drawn dashed and muted;
+ * where it runs far below the plan, it is held at the foot of the chart (paceOffChart says when).
  * `best`, when given, is the best case (spending kept to the plan's floor), drawn dotted.
  */
 export function ForecastChart({
@@ -143,17 +144,27 @@ export function ForecastChart({
   const t = (d: string) => new Date(`${d}T12:00:00Z`);
   const first = points[0].day;
   const last = points[points.length - 1].day;
-  const ys = [...points, ...(pace ?? []), ...(best ?? [])].map((p) => p.pence);
-  const lo = Math.min(...ys, buffer > 0 ? buffer : Infinity, 0);
-  const hi = Math.max(...ys, buffer);
+  // The plan's own range, with the best case and the buffer. The pace line may stretch
+  // it, but never by more than the plan's span: over a year it can run far below, and
+  // the plan's line must stay readable. Past that it runs along the foot of the chart.
+  const own = [...points, ...(best ?? [])].map((p) => p.pence);
+  const ownLo = Math.min(...own, buffer > 0 ? buffer : Infinity, 0);
+  const ownHi = Math.max(...own, buffer);
+  const reach = ownLo - Math.max(100, ownHi - ownLo);
+  const paceYs = (pace ?? []).map((p) => p.pence);
+  const lo = Math.max(reach, Math.min(ownLo, ...paceYs));
+  const hi = Math.max(ownHi, ...paceYs);
   const span = Math.max(100, hi - lo);
-  const x = scaleTime()
-    .domain([t(first), t(last)])
-    .range([PAD.left + 8, W - PAD.right]);
+  const shownPace = pace?.map((p) => ({ day: p.day, pence: Math.max(p.pence, lo - span * 0.08) }));
   const y = scaleLinear()
     .domain([lo - span * 0.08, hi + span * 0.12])
     .nice(4)
     .range([H - PAD.bottom, PAD.top]);
+  // Room for the longest pound label (over a year they reach "−£10,000"), at about 7 units a character.
+  PAD.left = Math.max(PAD.left, Math.max(...y.ticks(4).map((v) => pounds0(v).length)) * 7);
+  const x = scaleTime()
+    .domain([t(first), t(last)])
+    .range([PAD.left + 8, W - PAD.right]);
   const path = line<{ day: string; pence: number }>()
     .x((p) => x(t(p.day)))
     .y((p) => y(p.pence));
@@ -209,8 +220,14 @@ export function ForecastChart({
             </text>
           </g>
         )}
-        {pace && pace.length > 1 && (
-          <path d={path(pace) ?? ""} fill="none" stroke="var(--color-muted)" strokeDasharray="5 4" strokeWidth="2" />
+        {shownPace && shownPace.length > 1 && (
+          <path
+            d={path(shownPace) ?? ""}
+            fill="none"
+            stroke="var(--color-muted)"
+            strokeDasharray="5 4"
+            strokeWidth="2"
+          />
         )}
         {best && best.length > 1 && (
           <path
@@ -234,4 +251,21 @@ export function ForecastChart({
       <figcaption className="sr-only">{label}</figcaption>
     </figure>
   );
+}
+
+/**
+ * Whether ForecastChart holds the pace line at its foot: it runs more than the plan's
+ * own span below the plan's lowest, so the chart can say so in words.
+ */
+export function paceOffChart(
+  points: { pence: number }[],
+  pace: { pence: number }[],
+  best: { pence: number }[] = [],
+  buffer = 0,
+): boolean {
+  const own = [...points, ...best].map((p) => p.pence);
+  if (!own.length || !pace.length) return false;
+  const ownLo = Math.min(...own, buffer > 0 ? buffer : Infinity, 0);
+  const ownHi = Math.max(...own, buffer);
+  return Math.min(...pace.map((p) => p.pence)) < ownLo - Math.max(100, ownHi - ownLo);
 }

@@ -488,6 +488,17 @@ export function removeGoal(id: number): Promise<Result> {
   });
 }
 
+/**
+ * Ticks a goal in or out of the Money charts (a null goal: every goal back in). Only the
+ * charts change; the plan, the engine and Claude still count the goal.
+ */
+export function setChartGoal(id: number | null, inCharts: boolean): Promise<Result> {
+  return run(async () => {
+    await store.setChartGoal(id, inCharts);
+    return {};
+  });
+}
+
 export function moveGoal(id: number, step: -1 | 1): Promise<Result> {
   return run(async () => {
     await store.moveGoal(id, step);

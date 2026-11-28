@@ -21,6 +21,7 @@ import { LifeHeader, Steps } from "@/app/life/parts";
 import { TimedChecklist } from "@/app/life/checklist";
 import { AffordAnswer } from "@/app/life/money/afford-answer";
 import { DailyBars } from "@/components/daily-bars";
+import { Donut } from "@/components/donut";
 import { TodoRow } from "@/components/todos";
 
 export const metadata: Metadata = { title: "Design" };
@@ -359,7 +360,7 @@ export default async function DesignPage() {
 
       <Section
         title="Life pieces"
-        note="The Life header, with the shared Tabs, Steps (a method, or the Cook view's get ready), a timed checklist (the gym's warm-up and recovery), the answer to “Can I afford it?” (Money's This week and planned purchases), Ring and a to-do row (on the To-dos page and Today: tick, move, delete) as they look on Life's greens."
+        note="The Life header, with the shared Tabs, Steps (a method, or the Cook view's get ready), a timed checklist (the gym's warm-up and recovery), the answer to “Can I afford it?” (Money's This week and planned purchases), the Donut of where the pay goes (Money's forecast: numbered slices, largest first, and a group opens to list what is in it), Ring and a to-do row (on the To-dos page and Today: tick, move, delete) as they look on Life's greens."
       >
         <div className="space-y-5 rounded-2xl bg-moss p-4 sm:p-5">
           <LifeHeader eyebrow="Life" title="Page heading">
@@ -395,6 +396,41 @@ export default async function DesignPage() {
             <AffordAnswer
               check={{ verdict: "fits", reason: "It fits without changing your weekly amount." }}
               displaces="About 3 days of your weekly amount."
+            />
+          </div>
+          <div className="card-life">
+            <Donut
+              centre="£2,000"
+              centreNote="pay a month"
+              label="Where your pay goes: Example rent 40%, Weekly spending 32%, Saving 12%, Example gym 6%, Energy 4%, Left over 4%, Other 2%."
+              slices={[
+                { key: "rent", name: "Example rent", percent: 40, value: "£800.00 a month" },
+                { key: "weekly", name: "Weekly spending", percent: 32, value: "£650.00 a month", tone: "mint" },
+                {
+                  key: "group:Saving",
+                  name: "Saving",
+                  percent: 12,
+                  value: "£240.00 a month",
+                  tone: "lilac",
+                  items: [
+                    { name: "Example fund", value: "£150.00 a month" },
+                    { name: "Example gift", value: "£90.00 a month" },
+                  ],
+                },
+                { key: "gym", name: "Example gym", percent: 6, value: "£120.00 a month" },
+                { key: "energy", name: "Energy", percent: 4, value: "£80.00 a month" },
+                { key: "left", name: "Left over", percent: 4, value: "£75.00 a month", tone: "aqua" },
+                {
+                  key: "other",
+                  name: "Other",
+                  percent: 2,
+                  value: "£35.00 a month",
+                  items: [
+                    { name: "Example stream", value: "£20.00 a month" },
+                    { name: "Example music", value: "£15.00 a month" },
+                  ],
+                },
+              ]}
             />
           </div>
           <ul className="divide-y divide-white/5 card-life py-1 sm:py-2">
