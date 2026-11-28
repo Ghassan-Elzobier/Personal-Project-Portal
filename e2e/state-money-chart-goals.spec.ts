@@ -113,3 +113,59 @@ test("a goal left out of the charts redraws them without it, says so, and stays 
     await putBack(page, request);
   }
 });
+
+test("a goal left out is left out of This week too: safe-to-spend changes on the tap and after a reload", async ({
+  page,
+  request,
+}) => {
+  page.on("dialog", (dialog) => void dialog.accept());
+  const { goals, pay, plan, ahead } = parts(page);
+  const week = page.getByRole("region", { name: "This week" });
+  await page.goto("/life/money");
+  if ((await page.getByRole("button", { name: "Erase all bank data" }).count()) > 0) await putBack(page, request);
+
+  await request.post(`${FAKE_LUNCHFLOW}/__transactions`, { data: [] });
+  await request.post(`${FAKE_LUNCHFLOW}/__balance?pence=150000`);
+  await page.getByRole("button", { name: "Connect Lunch Flow" }).click();
+  await page.getByRole("button", { name: "Connect this account" }).click();
+  try {
+    await plan.getByLabel("To live on each week (£)").fill("150");
+    await plan.getByRole("button", { name: "Save the plan" }).click();
+    await pay.getByLabel("Salary a year (£)").fill("30000");
+    await pay.getByRole("button", { name: "Save the pay" }).click();
+    await expect(pay.getByText("£2,093.30 a month from 30 Nov")).toBeVisible();
+    // Kept in the account with £300 set aside: safe-to-spend holds it back.
+    await goals.getByText("Add a goal").click();
+    await goals.getByLabel("What it's for").fill(GOAL);
+    await goals.getByLabel("Target (£)").fill("2400");
+    await goals.getByLabel("Saved so far (£)").fill("300");
+    await goals.getByLabel("Kept").selectOption("account");
+    await goals.getByRole("button", { name: "Add the goal" }).click();
+    await expect(goals.getByText(GOAL, { exact: true })).toBeVisible();
+
+    const safe = week.getByText(/^(Enough for|Nothing spare)/);
+    const note = week.getByText(`These numbers leave out ${GOAL}.`);
+    await expect(safe).toBeVisible();
+    await expect(note).toHaveCount(0);
+    const before = await safe.textContent();
+
+    const chip = ahead.getByRole("group", { name: "Goals in the charts" }).getByRole("button", { name: GOAL });
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
+    await expect(note).toBeVisible();
+    await expect(safe).not.toHaveText(before ?? "");
+    const without = await safe.textContent();
+
+    await page.reload();
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
+    await expect(note).toBeVisible();
+    await expect(safe).toHaveText(without ?? "");
+
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+    await expect(note).toHaveCount(0);
+    await expect(safe).toHaveText(before ?? "");
+  } finally {
+    await putBack(page, request);
+  }
+});

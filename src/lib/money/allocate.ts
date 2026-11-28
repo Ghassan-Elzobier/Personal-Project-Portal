@@ -421,7 +421,8 @@ export function suggestGoals(data: BudgetData, today: string): Suggested[] {
       held: "account",
       merchantKey: b.merchantKey,
     });
-  const have = new Set((data.goals ?? []).map((g) => g.name.toLowerCase()));
+  // A goal the owner left out is still theirs: don't suggest it again.
+  const have = new Set([...(data.goals ?? []), ...(data.leftOut ?? [])].map((g) => g.name.toLowerCase()));
   return out.filter((s) => !have.has(s.name.toLowerCase()));
 }
 
