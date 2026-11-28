@@ -81,6 +81,7 @@ import { PaymentList } from "./payments";
 import { SuggestSorts } from "./suggest-sorts";
 import { PlanForm } from "./plan-form";
 import { PlannedForm } from "./planned-form";
+import { QuickAfford } from "./quick-afford";
 import { TypicalCost } from "./typical-form";
 
 export const metadata: Metadata = { title: "Money" };
@@ -269,6 +270,7 @@ function ThisWeek({ view: v, today, shop }: { view: BudgetView; today: string; s
           </p>
         </Fold>
       )}
+      {w.left !== null && <QuickAfford />}
     </section>
   );
 }
