@@ -19,7 +19,7 @@ hooks and checks, because all of them live in this repository.
 | --- | --- | --- |
 | Terminal or VS Code | Ask for the change. Big ones: plan mode first (Shift+Tab). | Claude follows `/ship`: branch, build, verify, pull request, CI green. |
 | Phone or browser | Start a task at claude.ai/code or in the Claude app's Code tab. | A cloud session does the same, then turns on auto-fix for its PR. |
-| GitHub | Open an issue from a template and write `@claude` in it, or comment `@claude` on a PR. | The Claude workflow does the work, opens a pull request saying `Closes #N` (no "Create PR" link to tap), and answers in the thread. It starts the local database first, so "`@claude` re-render the screenshots" on a PR whose look changed on purpose (one from a cloud session, say) commits them and lists each image for your label. |
+| GitHub | Open an issue from a template and write `@claude` in it, or comment `@claude` on a PR. | The Claude workflow does the work, pushes its branch and answers in the thread; a last job on a fresh runner then opens the pull request under your account with your `OWNER_PR_TOKEN` (setup step 11), saying `Closes #N`, and links it on the issue (no "Create PR" link to tap unless opening fails). Claude never sees the token. On a PR it pushes to that branch and opens nothing new. It starts the local database first, so "`@claude` re-render the screenshots" on a PR whose look changed on purpose (one from a cloud session, say) commits them and lists each image for your label. |
 | Nothing | The weekly routines run on their own (setup below). | A refactor PR and a factory-improvement PR, when there is something worth doing. |
 | Nothing: the live portal hits an error | The error triage runs every 30 minutes. | A bug issue for the error, and a fix PR from Claude ("Errors become fixes" below). |
 | Nothing: R&D runs four times a day | Each run takes one focus and researches how that part of the portal or the factory could be better ("Research and development" below). | An `rnd` issue with one proposal, its evidence and its sources, when one is worth your time, and straight away a pull request that builds it. Merge it, or decline it by closing the issue as not planned. |
@@ -166,6 +166,24 @@ each open pull request, says which files now conflict, and on your own `claude/`
 main in, resolve it and push, twice at most. The fix runs in a second, dispatched run of the same workflow, because
 the Claude action can't run on a push (a test holds every workflow to that), and that run is let through as GitHub Actions' own, since the push run's token starts it. The friction log is the usual culprit: every pull request
 appends to its end, and the resolution is always to keep every line.
+
+**A migration that now sorts too early gets a fresh name** (`src/lib/ci/migration-order.ts`). Supabase
+applies migrations in name order and refuses one that sorts before a migration already live. Two pull
+requests built side by side can each pass the guard and still merge that way, because the second was
+checked against the main of its time. So the same run also looks at each open pull request's new
+migrations: when one sorts at or before main's newest, the pull request is told, and on your own
+`claude/` branches Claude renames all of its new migrations, in order, to one second after main's newest,
+then pushes (twice at most). Claude pushes because only its push re-runs the guard.
+
+**When a release stops on an older migration.** If one slips through anyway, Release stops at
+`supabase db push` ("Found local migration files to be inserted before the last migration on remote
+database"), production keeps the old deployment, and the run's error names the stuck migrations. Check
+each one against the migrations applied after it: it must not create, alter or replace a table, column,
+function or policy that a later, applied migration also changes, or applying it now would undo that
+change. When none overlaps, run Release from the Actions tab with "Include older migrations" ticked,
+once (`supabase db push --include-all`). When one does overlap, don't: add a new migration that brings
+the database to the intended state, and fix the stuck one's pull request before merging anything else.
+A push to main never includes older migrations.
 
 Fork pull requests are never touched, and the log is read as data. The Integration job also retries
 starting the database itself, since a port clash there failed two pull requests in a row.
@@ -512,14 +530,14 @@ Done once by you, since each needs your accounts. About fifteen minutes.
    until CI on main has captured the pages once, on the next merge. To run it
    less often, set the repository variable `RND_RUNS_PER_DAY`; to try it, run
    "R&D" from the Actions tab.
-11. **Pull requests under your account.** R&D build opens its pull requests as
-   you, so they sit with yours. On github.com: Settings, Developer settings,
+11. **Pull requests under your account.** R&D build and `@claude` on an issue open
+   their pull requests as you, so they sit with yours. On github.com: Settings, Developer settings,
    Personal access tokens, Fine-grained tokens, Generate new token. Pick this
    repository only; under Repository permissions, set Pull requests to "Read
    and write" (Contents "Read-only" and Metadata come with it); give it up to a
    year. Then in this repository: Settings, Secrets and variables, Actions, New
    repository secret, named `OWNER_PR_TOKEN`. Until it's there, a build pushes its
-   branch and fails saying so, and you open the pull request by hand. Every
+   branch and fails saying so, with a "Create PR" link on the issue. Every
    Claude job already commits under your name, with no token needed.
 
 ## Sources
