@@ -257,6 +257,14 @@ export function dueUntil(b: Schedule, today: string, until: string): string[] {
   return out;
 }
 
+/**
+ * The unpaid occurrences before payday (a late one counts as still to pay): a bill due on
+ * payday itself comes out of that payday's pay, so it belongs to the next cycle's share-out.
+ */
+export function dueBefore(b: Schedule, today: string, payday: string): string[] {
+  return dueUntil(b, today, addDays(payday, -1));
+}
+
 /** A bill's days from `from` up to (not including) `to`, by its schedule alone: for a pay cycle ahead. None from its end. */
 export function occurrencesIn(b: Pick<Bill, "cadence" | "anchorOn" | "endsOn">, from: string, to: string): string[] {
   let d = b.anchorOn;

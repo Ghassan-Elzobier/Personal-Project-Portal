@@ -17,7 +17,7 @@
 // overspending last week comes off this week, so the month still balances.
 
 import { addDays, weekdayIndex } from "../dates/week.ts";
-import { dueUntil, median, parseBill, type Bill, type Cadence } from "./recurring.ts";
+import { dueBefore, median, parseBill, type Bill, type Cadence } from "./recurring.ts";
 
 /** Bank holidays in England and Wales (GOV.UK), for moving a payday off them. */
 export const BANK_HOLIDAYS = new Set([
@@ -545,7 +545,8 @@ export function budgetView(data: BudgetData, today: string): BudgetView {
   const days = Math.round((Date.parse(`${payday}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
   const weeks = Math.max(1, days / 7);
   const months = monthsTo(today, payday);
-  // A bill Money found counts on each of its days up to payday. A category with such a
+  // A bill Money found counts on each of its days before payday; one due on payday comes
+  // out of that pay, in the share-out (allocate.ts), so it isn't counted twice. A category with such a
   // bill leaves its monthly estimate out, so nothing is counted twice; the others count
   // their budget for each month the window touches, less what's gone out this month.
   const bills = (data.bills ?? []).filter((b) => b.status === "active");
@@ -559,7 +560,7 @@ export function budgetView(data: BudgetData, today: string): BudgetView {
     );
   const fromBills = bills
     .map((b) => {
-      const due = dueUntil(b, today, payday);
+      const due = dueBefore(b, today, payday);
       const goal = putBy(b);
       return {
         key: `bill-${b.id}`,
