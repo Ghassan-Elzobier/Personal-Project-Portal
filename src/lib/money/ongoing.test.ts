@@ -6,6 +6,7 @@ import { billedCategories, budgetView, type BudgetData, type Goal, type Regular 
 import { forecast, whatIf } from "./forecast.ts";
 import { billsToStore, foundBills, goalBillId, ongoingPlans, paidFor, withCost, withOngoing } from "./ongoing.ts";
 import { dueUntil, occurrencesIn, type Bill } from "./recurring.ts";
+import { seenStart, startsToStore } from "./ongoing.ts";
 
 // Made-up money. Today is Monday 4 January 2027; pay comes on the 15th, or the working
 // day before: 15 Jan, 15 Feb, 15 Mar, 15 Apr, 14 May, 15 Jun...
@@ -370,4 +371,99 @@ test("Money's suggestions and reminders come from the bills it found, never a re
   assert.equal(out.bills!.length, 1);
   assert.deepEqual(suggestGoals(out, TODAY), []);
   assert.deepEqual(prompts(out, budgetView(out, "2027-01-14"), null, [], "2027-01-14"), []);
+});
+
+// A regular cost with no start day starts itself when its payments show it (seenStart).
+// The payments come from the day it was added (seenFrom), here 1 December 2026.
+const undated = (o: Partial<Regular> = {}, g: Partial<Goal> = {}) =>
+  cost({ costPence: 4_000, seenFrom: "2026-12-01", ...o }, g);
+const paid = (on: string, pence = 4_000, merchant: string | null = "example-pool") => ({ on, pence, merchant });
+
+test("an undated cost starts on the first of two payments near its cost, to one merchant, a cadence apart", () => {
+  const g = undated({ payments: [paid("2026-12-03", 4_400), paid("2027-01-02", 3_800), paid("2026-12-10", 9_000)] });
+  assert.equal(seenStart(g), "2026-12-03");
+  assert.deepEqual(startsToStore(budget({ goals: [g] })), [{ goal: 1, on: "2026-12-03" }]);
+});
+
+test("one payment like it, or payments not a cadence apart, show no start", () => {
+  assert.equal(seenStart(undated({ payments: [paid("2026-12-03")] })), null);
+  assert.equal(seenStart(undated({ payments: [paid("2026-12-03"), paid("2026-12-10")] })), null);
+  // Near in size but to two merchants: two one-offs.
+  assert.equal(seenStart(undated({ payments: [paid("2026-12-03"), paid("2027-01-02", 4_000, "example-shop")] })), null);
+  // A yearly cost needs a merchant on the goal.
+  assert.equal(
+    seenStart(
+      undated({ cadence: "yearly", payments: [paid("2025-12-03"), paid("2026-12-03")], seenFrom: "2025-01-01" }),
+    ),
+    null,
+  );
+});
+
+test("payments from before the cost was added, or to the bill it replaces, show no start", () => {
+  assert.equal(seenStart(undated({ payments: [paid("2026-10-30"), paid("2026-11-29")] })), null);
+  assert.equal(seenStart(undated({ payments: [paid("2026-11-29"), paid("2026-12-29")] })), null);
+  assert.equal(
+    seenStart(
+      undated({
+        replacesMerchantKey: "example-pool-old",
+        payments: [paid("2026-12-03", 4_000, "example-pool-old"), paid("2027-01-02", 4_000, "example-pool-old")],
+      }),
+    ),
+    null,
+  );
+});
+
+test("with the owner's merchant, one payment near its cost there starts it", () => {
+  const g = undated({ payments: [paid("2026-12-20", 9_000), paid("2026-12-05")] }, { merchantKey: "example-pool" });
+  assert.equal(seenStart(g), "2026-12-05");
+  assert.equal(seenStart(undated({ payments: [paid("2026-12-20", 9_000)] }, { merchantKey: "example-pool" })), null);
+});
+
+test("a cost that has a start, or an adopted bill, is never started again", () => {
+  const payments = [paid("2026-12-03"), paid("2027-01-02")];
+  assert.equal(seenStart(undated({ payments, startOn: "2026-12-20" })), null);
+  assert.equal(seenStart(undated({ payments, billId: 3 })), null);
+});
+
+test("an undated cost's payments don't mark it paid before it has started", () => {
+  const g = undated({ payments: [paid("2027-01-02")] });
+  assert.equal(plan(budget({ goals: [g] }))[0].paid, false);
+  assert.equal(plan(budget({ goals: [g] }))[0].startSeen, false);
+});
+
+test("once the engine stores the start it saw, the setup fee is paid, the replaced bill ends and the real bill counts once", () => {
+  const old = bill({
+    id: 2,
+    ident: "example-pool-old",
+    merchantKey: "example-pool-old",
+    name: "Old pool",
+    anchorOn: "2026-11-20",
+    expectedPence: 3_000,
+    category: null,
+  });
+  const real = bill({
+    id: 3,
+    ident: "example-pool",
+    merchantKey: "example-pool",
+    name: "Pool",
+    anchorOn: "2026-12-03",
+    expectedPence: 4_000,
+    category: null,
+  });
+  const g = undated({
+    startOn: "2026-12-03",
+    startSeen: true,
+    setupPence: 2_500,
+    replacesMerchantKey: "example-pool-old",
+    payments: [paid("2026-12-03"), paid("2027-01-02")],
+  });
+  const out = withOngoing(budget({ bills: [bill({}), old, real], goals: [g] }), TODAY);
+  assert.deepEqual(out.planned ?? [], []);
+  assert.equal(
+    out.bills!.find((b) => b.id === goalBillId(g)),
+    undefined,
+  );
+  assert.equal(out.bills!.find((b) => b.id === 2)!.endsOn, "2026-12-20");
+  assert.equal(out.bills!.filter((b) => b.merchantKey === "example-pool").length, 1);
+  assert.equal(plan(budget({ bills: [bill({}), old, real], goals: [g] }))[0].startSeen, true);
 });

@@ -76,8 +76,10 @@ export type OngoingPlan = {
   maxPence: number | null;
   /** Goals ordered below it that get less than their pace once it starts. */
   slows: string[];
-  /** A payment for it has been seen, or its real bill found. */
+  /** A payment for it has been seen since its start, or its real bill found. */
   paid: boolean;
+  /** Its start was seen in the payments (the engine set it): the owner can say it hasn't started. */
+  startSeen: boolean;
 };
 
 const regularOf = (g: Goal): Regular => g.regular!;
@@ -179,7 +181,7 @@ export function withCost(data: BudgetData, g: Goal, start: string, today: string
           status: "active",
           addedBy: "owner",
           createdAt: "",
-          lastPaidOn: paid && paid.last >= addDays(start, -7) ? paid.last : null,
+          lastPaidOn: r.startOn && paid && paid.last >= addDays(start, -7) ? paid.last : null,
           lastPence: null,
         },
       ];
@@ -347,7 +349,9 @@ export function ongoingPlans(read: BudgetData, today: string): OngoingPlan[] {
       cashPence: next.cash ? null : next.cashShort,
       maxPence: max,
       slows: (owner ?? fit?.check)?.slows ?? [],
-      paid: adoptedBill(g, before.bills) !== null || paidFor(r) !== null,
+      // An undated cost's payments are only a sign it may start (seenStart), not that it is paid.
+      paid: adoptedBill(g, before.bills) !== null || (r.startOn !== null && paidFor(r) !== null),
+      startSeen: r.startSeen === true && r.startOn !== null,
     });
 
     if (start) before = withCost(before, g, start, today);
@@ -407,4 +411,56 @@ export function billsToStore(data: BudgetData): { goal: number; bill: number }[]
       const b = adoptedBill(g, data.bills);
       return b ? [{ goal: g.id, bill: b.id }] : [];
     });
+}
+
+/** How near its cost a payment must be to be one: as the database sends them without a merchant. */
+const NEAR = 0.15;
+
+/**
+ * The day a regular cost with no start began, from its payments (sent from seenFrom, the
+ * day it was added or the owner said it hadn't started): the first of a run that is it.
+ * Each payment is within 15% of its cost and not to the bill it replaces. With the
+ * owner's merchant, one payment there is enough; without, it takes two to one merchant a
+ * cadence gap apart (a one-off of a similar size is a single payment), and a yearly cost
+ * needs a merchant. Null when nothing shows a start, or it has a start or an adopted bill.
+ */
+export function seenStart(g: Goal): string | null {
+  const r = g.regular;
+  if (!r || r.startOn || r.billId !== null || !r.seenFrom) return null;
+  const from = r.seenFrom;
+  const near = r.payments.filter(
+    (p) =>
+      p.on >= from &&
+      Math.abs(p.pence - r.costPence) <= r.costPence * NEAR &&
+      p.merchant !== null &&
+      p.merchant !== r.replacesMerchantKey,
+  );
+  if (g.merchantKey)
+    return (
+      near
+        .filter((p) => p.merchant === g.merchantKey)
+        .map((p) => p.on)
+        .sort()[0] ?? null
+    );
+  if (r.cadence === "yearly") return null;
+  const [lo, hi] = GAP[r.cadence];
+  const groups = new Map<string, string[]>();
+  for (const p of near) groups.set(p.merchant!, [...(groups.get(p.merchant!) ?? []), p.on]);
+  let first: string | null = null;
+  for (const ons of groups.values()) {
+    const days = [...new Set(ons)].sort();
+    const i = days.findIndex(
+      (d, k) => k + 1 < days.length && daysBetween(d, days[k + 1]) >= lo && daysBetween(d, days[k + 1]) <= hi,
+    );
+    if (i >= 0 && (first === null || days[i] < first)) first = days[i];
+  }
+  return first;
+}
+
+/** The regular costs with no start whose payments show one (seenStart): for the engine to store. */
+export function startsToStore(data: BudgetData): { goal: number; on: string }[] {
+  return (data.goals ?? []).filter(isOngoing).flatMap((g) => {
+    const on = seenStart(g);
+    return on ? [{ goal: g.id, on }] : [];
+  });
 }

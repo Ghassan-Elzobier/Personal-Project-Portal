@@ -139,6 +139,12 @@ export async function saveGoal(input: ops.GoalInput) {
   });
 }
 
+export async function notStarted(id: number) {
+  await requireOwner();
+  if (!Number.isInteger(id)) return { error: "Pick a regular cost." };
+  return ops.notStarted(id);
+}
+
 export async function removeGoal(id: number) {
   await requireOwner();
   return ops.removeGoal(Number(id));
