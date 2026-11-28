@@ -2,9 +2,11 @@ import "server-only";
 import {
   AsanaError,
   field,
+  getTask,
   listSessionComments,
   listStatusUpdates,
   listTasks,
+  projectKeyOfTask,
   type AsanaStatusUpdate,
   type AsanaTask,
 } from "../tasks/tracker";
@@ -101,6 +103,15 @@ export function thisWeek(): Week {
 export async function openTasks(key: ProjectKey): Promise<TaskView[]> {
   const tasks = await listTasks(key, { completedSince: "now" });
   return tasks.filter((t) => !t.completed).map((t) => toView(t, key));
+}
+
+/** One task from the portal's projects, open or done. Throws an AsanaError for any other id. */
+export async function oneTask(gid: string): Promise<TaskView> {
+  if (!/^\d{1,30}$/.test(gid)) throw new AsanaError("That is not a task id.", 400);
+  const task = await getTask(gid);
+  const key = await projectKeyOfTask(task);
+  if (!key) throw new AsanaError("That task is not in one of the portal's projects.", 403);
+  return toView(task, key);
 }
 
 /** Every task in a project, open and done. */

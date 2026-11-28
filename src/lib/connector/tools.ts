@@ -2,7 +2,16 @@ import "server-only";
 import { projectGid, timeZone } from "../config/env";
 import { LIFE_KINDS, REPEATS } from "../calendar/life-blocks";
 import * as ops from "../portal/operations";
-import { attempt, bucketForToday, openTasks, thisWeek, today, weekSummary, type TaskView } from "../portal/data";
+import {
+  attempt,
+  bucketForToday,
+  oneTask,
+  openTasks,
+  thisWeek,
+  today,
+  weekSummary,
+  type TaskView,
+} from "../portal/data";
 import { isProjectKey, PROJECTS, projectDef, type ProjectKey } from "../config/projects";
 import { loadScheduleWeek, resolveWeek, type Block } from "../portal/schedule";
 import { STAGES, STATUS_TYPES } from "../tasks/session-log";
@@ -128,6 +137,16 @@ function block(b: Block) {
 function configured(): ProjectKey[] {
   return PROJECTS.filter((p) => projectGid(p.key)).map((p) => p.key);
 }
+
+/** What update_task changes, and where the task shows each one. */
+const TASK_FIELDS = {
+  due_on: "dueOn",
+  stage: "stage",
+  name: "name",
+  notes: "notes",
+  evidence: "evidence",
+} as const satisfies Record<string, keyof TaskView>;
+type TaskField = keyof typeof TASK_FIELDS;
 
 async function openAcross(keys: ProjectKey[]) {
   const results = await Promise.all(keys.map(async (k) => ({ k, r: await attempt(() => openTasks(k)) })));
@@ -276,6 +295,65 @@ export const TOOLS: Tool[] = [
         milestone: args.milestone === true,
       });
       return fromOp(r, { created: r.task && { ...r.task, url: fullUrl(r.task.url) } });
+    },
+  },
+  {
+    name: "update_task",
+    title: "Change a task",
+    description:
+      "Change a study task's due day, stage, name, description or evidence link, without logging time or posting a comment. Give only the fields to change. For time actually spent, use log_session. Setting due_on takes the task off its time slot (book one again with schedule_task); an empty due_on clears the due day. Stage Done completes the task. A personal to-do is update_life_todo. The answer says what changed, from and to.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_gid: TASK,
+        due_on: {
+          type: "string",
+          pattern: "^(\\d{4}-\\d{2}-\\d{2})?$",
+          description: "New due day, YYYY-MM-DD, in the portal's time zone. Empty text clears it.",
+        },
+        stage: { type: "string", enum: [...STAGES], description: "New stage. Done completes the task." },
+        name: { type: "string", minLength: 1, maxLength: 500, description: "New name." },
+        notes: { type: "string", maxLength: 20000, description: "New description; replaces the old one." },
+        evidence: {
+          type: "string",
+          maxLength: 2000,
+          description: "An https link: a commit, notes, a solution. Empty text clears it.",
+        },
+      },
+      required: ["task_gid"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    async run(args) {
+      const fields = Object.keys(TASK_FIELDS) as TaskField[];
+      const given = fields.filter((f) => typeof args[f] === "string");
+      if (!given.length) return err(`Give at least one thing to change: ${fields.join(", ")}.`);
+      const gid = str(args, "task_gid");
+      const before = await attempt(() => oneTask(gid));
+      if (!before.ok) return err(before.error);
+
+      const text = (f: TaskField) => (typeof args[f] === "string" ? (args[f] as string) : undefined);
+      const edits = { name: text("name"), notes: text("notes"), dueOn: text("due_on"), evidence: text("evidence") };
+      if (Object.values(edits).some((v) => v !== undefined)) {
+        const r = await ops.editTask(gid, edits);
+        if (r.error) return err(r.error);
+      }
+      const stage = text("stage");
+      if (stage !== undefined) {
+        const r = await ops.setTaskStage(gid, stage);
+        if (r.error) return err(given.length > 1 ? `Saved the other changes, but not the stage: ${r.error}` : r.error);
+      }
+
+      const after = await attempt(() => oneTask(gid));
+      if (!after.ok) return ok({ updated: { gid, changed: given }, warning: after.error });
+      const changed = Object.fromEntries(
+        given.map((f) => [f, { from: before.value[TASK_FIELDS[f]], to: after.value[TASK_FIELDS[f]] }]),
+      );
+      return ok({
+        updated: { gid, name: after.value.name, changed },
+        slot_removed: before.value.startAt && !after.value.startAt ? true : undefined,
+        url: fullUrl(after.value.url),
+      });
     },
   },
   {
@@ -598,7 +676,7 @@ export const TOOLS: Tool[] = [
     name: "log_session",
     title: "Log a study session",
     description:
-      "Log time spent on a task: adds hours to its Hours field, optionally sets Stage and an Evidence link, and posts a session comment that mentors read. Stage Done completes the task.",
+      "Log time spent on a task: adds hours to its Hours field, optionally sets Stage and an Evidence link, and posts a session comment that mentors read. Stage Done completes the task. To change a stage or due day with no time spent, use update_task.",
     inputSchema: {
       type: "object",
       properties: {
@@ -898,7 +976,7 @@ export const TOOLS: Tool[] = [
 export const INSTRUCTIONS = [
   "This is Ghassan's personal project portal: PMPP (CUDA), Axler (linear algebra), the Rendering lab and the Weekly log.",
   "Call get_today first for the date, time zone and current state. Read get_week before planning, and avoid clashes with existing blocks.",
-  "Study work is tasks (create_task) with time slots (schedule_task). A task worked on over several days gets its slot on the last day and study sessions (add_study_session) on the days before. Study time is mirrored to Google Calendar. Meals, cooking and the gym come from the Life plan (type life_plan in get_week) and move around study by themselves; change them through the Life tools, not add_life_block. Other personal time (cleaning, rest) is a life block in Google Calendar only (add_life_block).",
+  "Study work is tasks (create_task, changed with update_task) with time slots (schedule_task). A task worked on over several days gets its slot on the last day and study sessions (add_study_session) on the days before. Study time is mirrored to Google Calendar. Meals, cooking and the gym come from the Life plan (type life_plan in get_week) and move around study by themselves; change them through the Life tools, not add_life_block. Other personal time (cleaning, rest) is a life block in Google Calendar only (add_life_block).",
   "Mentors see task times, session comments and status updates. Keep personal life out of tasks: a personal to-do, errand or deadline is add_life_todo, which only the owner sees.",
   "For studying, call get_study first. Work from the current roadmap phase, and bring up its connections between the plans when they help. Follow the plan's method: have the owner try from memory or attempt an exercise before you explain. Hints before answers.",
   "When a request needs several changes, say the plan in one short list, then make the changes. Link the portal page that shows the result.",
