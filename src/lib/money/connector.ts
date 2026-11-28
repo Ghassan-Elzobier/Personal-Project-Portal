@@ -52,29 +52,40 @@ async function summary() {
       target_pence: view.week.target,
       this_week_amount_pence: view.week.allowance,
     },
-    goals: (data.goals ?? [])
-      .filter((g) => g.status === "active")
-      .map((g) => {
-        if (g.regular)
-          return regularSummary(
-            g,
-            data,
-            cards.find((c) => c.id === g.id),
-          );
-        const s = plan?.shares.find((x) => x.id === g.id);
-        return {
-          id: g.id,
-          name: g.name,
-          kind: g.kind,
-          [g.kind === "debt" ? "owed_pence" : "saved_pence"]: savedNow(g),
-          target_pence: g.targetPence,
-          due_on: g.dueOn,
-          held: g.held,
-          next_payday_pence: s?.pence ?? null,
-          behind_pace: s?.slipped ?? null,
-          there_by: s?.finish ?? null,
-        };
-      }),
+    goals: [
+      ...(data.goals ?? [])
+        .filter((g) => g.status === "active")
+        .map((g) => {
+          if (g.regular)
+            return regularSummary(
+              g,
+              data,
+              cards.find((c) => c.id === g.id),
+            );
+          const s = plan?.shares.find((x) => x.id === g.id);
+          return {
+            id: g.id,
+            name: g.name,
+            kind: g.kind,
+            [g.kind === "debt" ? "owed_pence" : "saved_pence"]: savedNow(g),
+            target_pence: g.targetPence,
+            due_on: g.dueOn,
+            held: g.held,
+            next_payday_pence: s?.pence ?? null,
+            behind_pace: s?.slipped ?? null,
+            there_by: s?.finish ?? null,
+          };
+        }),
+      // Left out by the owner: listed, but nothing above counts them.
+      ...(data.leftOut ?? []).map((g) => ({
+        id: g.id,
+        name: g.name,
+        kind: g.kind,
+        left_out: true,
+        ...(g.regular ? { cost_pence: g.regular.costPence, cadence: g.regular.cadence } : {}),
+        ...(g.kind !== "recurring" && { saved_pence: savedNow(g), target_pence: g.targetPence, held: g.held }),
+      })),
+    ],
     next_payday_plan: plan && {
       payday: plan.from,
       pay_pence: plan.pay,
@@ -426,7 +437,7 @@ export const MONEY_TOOLS: Tool[] = [
     name: "get_money_summary",
     title: "Money: this week, safe-to-spend and the month",
     description:
-      "How the owner's money stands now: the balance, the next payday, safe-to-spend (balance less fixed costs still to pay before payday, planned purchases and the buffer), what that allows a week until payday against the weekly amount they planned (on_track), this week's amount left (Monday to Sunday), this month by category against budget, the regular bills Money found by itself with their next day (named only at setup), and each goal: a saving goal or debt with its share of the next payday and the month it gets there; a regular cost to take on with the payday it fits from at the plan (fits_from) and at the recent pace (at_recent_pace), and, when it doesn't fit from the next payday, the test that fails (keeps-up: a pay cycle can't cover it with the weekly amount at its target and the goals above it at their pace; cash: the year's forecast goes under the buffer), what it would need a month or in cash first, and the highest price that fits. Amounts are pence. Totals only. Needs Claude's access at summary or above.",
+      "How the owner's money stands now: the balance, the next payday, safe-to-spend (balance less fixed costs still to pay before payday, planned purchases and the buffer), what that allows a week until payday against the weekly amount they planned (on_track), this week's amount left (Monday to Sunday), this month by category against budget, the regular bills Money found by itself with their next day (named only at setup), and each goal: a saving goal or debt with its share of the next payday and the month it gets there; a regular cost to take on with the payday it fits from at the plan (fits_from) and at the recent pace (at_recent_pace), and, when it doesn't fit from the next payday, the test that fails (keeps-up: a pay cycle can't cover it with the weekly amount at its target and the goals above it at their pace; cash: the year's forecast goes under the buffer), what it would need a month or in cash first, and the highest price that fits. A goal marked left_out is one the owner unticked on the Money page to see their money without it: nothing here counts it (no payday share, no transfer checked, not in safe-to-spend, the weekly amount or the forecast) until they tick it back. Amounts are pence. Totals only. Needs Claude's access at summary or above.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     run: (_args, { base }) => attempt(async () => ok({ ...(await summary()), page: `${base}/life/money` })),

@@ -1,10 +1,8 @@
-// What the Money page's charts draw: the budget without the goals the owner left out of
-// them, and where the pay goes. Pure, so it is tested.
+// What the Money page's charts draw: the budget as the plan counts it, and where the pay
+// goes. Pure, so it is tested.
 //
-// Leaving a goal out is a what-if for the charts alone: the forecast, the pace and
-// least-a-week lines and the pay pie redraw as if the goal didn't exist (no payday share
-// to it, no cost for a regular cost, and the bill a regular cost replaces counts again).
-// The payday plan, This week, Today, the engine and Claude still count it.
+// A goal the owner unticks is left out of everything, the charts included: withOngoing
+// takes it out of the budget first (left-out.ts), so the charts draw the plan itself.
 //
 // The pie adds up the share-out of every payday in the period (shareOut, through walk):
 // the bills and other costs, the weekly spending, the goals, and what's left. Costs go
@@ -19,8 +17,9 @@ import type { Day } from "./forecast.ts";
 import { walk } from "./moves.ts";
 
 /**
- * The goals the owner can leave out of the charts: the active saving, put-by and
- * regular-cost goals, in order. Debts aren't, because what's owed is always paid.
+ * The goals the owner could leave out: the active saving, put-by and regular-cost goals,
+ * in order. Debts aren't, because what's owed is always paid. (tickGoals, in left-out.ts,
+ * also takes off the regular costs that have started.)
  */
 export function chartGoals(data: BudgetData): Goal[] {
   return (data.goals ?? [])
@@ -29,7 +28,7 @@ export function chartGoals(data: BudgetData): Goal[] {
 }
 
 /**
- * The budget as read, without the goals left out of the charts: their payday shares go,
+ * The budget as read, without the given goals: their payday shares go,
  * and a regular cost's bill with them (the real one Money adopted, too), so the bill it
  * replaces counts again. Run it before withOngoing, which adds the regular costs' bills.
  */

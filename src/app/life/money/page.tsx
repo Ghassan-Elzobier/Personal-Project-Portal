@@ -26,7 +26,8 @@ import {
   type Goal,
   type Typical,
 } from "@/lib/money/budget";
-import { chartGoals, payChanges, payPie, type PayPie } from "@/lib/money/charts";
+import { payChanges, payPie, type PayPie } from "@/lib/money/charts";
+import { startedGoals, tickGoals } from "@/lib/money/left-out";
 import {
   FORECAST_DAYS,
   forecast,
@@ -142,19 +143,18 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
       )}
       {s.alerts.length > 0 && <Alerts s={s} />}
       {connected && (
-        <ThisWeek view={loaded.view} today={loaded.today} shop={life.state ? plannedShop(life.state) : 0} />
+        <ThisWeek
+          view={loaded.view}
+          today={loaded.today}
+          shop={life.state ? plannedShop(life.state) : 0}
+          without={(loaded.budget.leftOut ?? []).map((g) => g.name)}
+        />
       )}
       {connected && (
         <Summary s={weekSummary(loaded.budget, loaded.view, loaded.forecast, loaded.today)} today={loaded.today} />
       )}
       {connected && loaded.forecast && (
-        <Ahead
-          budget={loaded.budget}
-          charts={loaded.charts}
-          without={loaded.without}
-          period={period}
-          today={loaded.today}
-        />
+        <Ahead budget={loaded.budget} without={loaded.without} period={period} today={loaded.today} />
       )}
       {connected && (
         <Goals budget={loaded.budget} ongoing={loaded.ongoing} without={loaded.without} today={loaded.today} />
@@ -194,13 +194,30 @@ const longDay = (day: string) =>
   });
 
 /** This week's amount on top, then how the weeks to payday look, and where the money goes. */
-function ThisWeek({ view: v, today, shop }: { view: BudgetView; today: string; shop: number }) {
+function ThisWeek({
+  view: v,
+  today,
+  shop,
+  without,
+}: {
+  view: BudgetView;
+  today: string;
+  shop: number;
+  /** The names of the goals the owner left out, which these numbers leave out. */
+  without: string[];
+}) {
   const w = v.week;
   return (
     <section aria-labelledby="week-title" className="space-y-3 card-life">
       <h2 id="week-title" className="text-lg font-semibold">
         This week
       </h2>
+      {without.length > 0 && (
+        <p className="text-xs text-sand">
+          These numbers leave out {without.join(", ")}. Tick {without.length === 1 ? "it" : "them"} under the forecast
+          to count {without.length === 1 ? "it" : "them"} again.
+        </p>
+      )}
       {w.left === null ? (
         <p className="text-sm text-body">
           Set the amount you live on each week, under Your plan below, to see what&apos;s left.
@@ -623,20 +640,16 @@ function Summary({ s, today }: { s: WeekSummary; today: string }) {
 
 /**
  * The forecast: the next 13 weeks (with each Monday's checkpoint) or the year ahead, the
- * balance day by day, its lowest point and the paydays; the goals it counts, each one
- * a chip to leave it out; and where the pay of the period goes. Everything here is
- * drawn from `charts`, the budget without the goals left out; the rest of the page
- * counts every goal.
+ * balance day by day, its lowest point and the paydays; the goals in the plan, each one
+ * a chip to leave it out of everything; and where the pay of the period goes.
  */
 function Ahead({
-  budget,
-  charts,
+  budget: charts,
   without,
   period,
   today,
 }: {
   budget: BudgetData;
-  charts: BudgetData;
   without: number[];
   period: Period;
   today: string;
@@ -656,7 +669,8 @@ function Ahead({
   const showPace = pace !== null && Math.abs(pace.pace - pace.plan) >= PACE_MATCH_PENCE;
   const best = floorOutlook(charts, today, moves, days);
   const offChart = showPace && paceOffChart(f.points, pace.points, best?.points, charts.bufferPence);
-  const goals = chartGoals(budget);
+  const goals = tickGoals(charts, today);
+  const begun = startedGoals(charts, today);
   const left = goals.filter((g) => without.includes(g.id));
   const span = year ? "a year" : "13 weeks";
   return (
@@ -677,8 +691,9 @@ function Ahead({
       {left.length > 0 && (
         <div className="space-y-2 rounded-xl bg-sand/10 px-3 py-2.5 ring-1 ring-sand/30">
           <p className="text-sm text-body">
-            Without: {left.map((g) => g.name).join(", ")}. Only the charts leave {left.length === 1 ? "it" : "them"}{" "}
-            out; your plan still counts {left.length === 1 ? "it" : "them"}.
+            Without: {left.map((g) => g.name).join(", ")}. All of Money leaves {left.length === 1 ? "it" : "them"} out:
+            This week, the payday plan, Today and Claude. Tick {left.length === 1 ? "it" : "them"} to count{" "}
+            {left.length === 1 ? "it" : "them"} again.
           </p>
           <ActionButton
             action={setChartGoal.bind(null, null, true)}
@@ -719,7 +734,7 @@ function Ahead({
           On {longDay(last.day)} {last.day.slice(0, 4)}: {pounds(last.pence)}.
         </p>
       )}
-      {pace && <Pace pace={pace} f={f} budget={charts} today={today} moves={moves} live={left.length === 0} />}
+      {pace && <Pace pace={pace} f={f} budget={charts} today={today} moves={moves} />}
       {f.paydays.length > 0 && <p className="text-sm text-muted tabular-nums">Pay: {payLine(f, year)}</p>}
       {unplanned && <p className="text-sm text-muted">Add your pay under Your pay below to see it in the forecast.</p>}
       {!year && f.checkpoints.length > 0 && (
@@ -737,10 +752,19 @@ function Ahead({
           </p>
         </Fold>
       )}
-      {goals.length > 0 && (
+      {goals.length + begun.length > 0 && (
         <div className="space-y-2 border-t border-white/10 pt-3">
-          <p className="text-sm text-body">Goals in the charts. Untick one to see your money without it.</p>
-          <ChartGoals goals={goals.map((g) => ({ id: g.id, name: g.name, on: !without.includes(g.id) }))} />
+          {goals.length > 0 && (
+            <>
+              <p className="text-sm text-body">
+                Goals in your plan. Untick one to see your money without it, everywhere on Money.
+              </p>
+              <ChartGoals goals={goals.map((g) => ({ id: g.id, name: g.name, on: !without.includes(g.id) }))} />
+            </>
+          )}
+          {begun.length > 0 && (
+            <p className="text-xs text-muted">Started, so always counted: {begun.map((g) => g.name).join(", ")}.</p>
+          )}
         </div>
       )}
       <PayShare pie={payPie(charts, today, days)} span={span} />
@@ -832,22 +856,19 @@ function Pace({
   budget,
   today,
   moves,
-  live,
 }: {
   pace: PaceOutlook;
   f: Forecast;
   budget: BudgetData;
   today: string;
   moves: Move[];
-  /** Whether to offer to live on the amount that keeps you above: never while a goal is left out (a what-if). */
-  live: boolean;
 }) {
   if (Math.abs(pace.pace - pace.plan) < PACE_MATCH_PENCE)
     return <p className="text-sm text-muted">Your recent pace matches your plan.</p>;
   const payday = nextPayday(today, budget.paydayRule, budget.firstPayday);
   const above = budget.bufferPence > 0 ? "above your buffer" : "above £0";
   const planHolds = !f.underBuffer.some((d) => d < payday);
-  const amount = live && pace.shortBeforePayday ? keepsAbove(budget, today, moves) : null;
+  const amount = pace.shortBeforePayday ? keepsAbove(budget, today, moves) : null;
   const floor = budget.weeklyFloorPence ?? null;
   return (
     <div className="space-y-2">
@@ -962,11 +983,13 @@ function Goals({
 }: {
   budget: BudgetData;
   ongoing: OngoingPlan[];
-  /** Goals left out of the charts: still in the plan, marked here. */
+  /** Goals the owner left out: out of the plan, but listed here. */
   without: number[];
   today: string;
 }) {
-  const goals = (budget.goals ?? []).filter((g) => g.status === "active");
+  const goals = [...(budget.goals ?? []), ...(budget.leftOut ?? [])]
+    .filter((g) => g.status === "active")
+    .sort((a, b) => a.position - b.position || a.id - b.id);
   const payday = cyclePayday(budget, today);
   const plan = allocate(budget, payday);
   const share = (id: number) => plan?.shares.find((s) => s.id === id);
@@ -1067,7 +1090,11 @@ function Goals({
                   </span>
                 </div>
                 {without.includes(g.id) && (
-                  <p className="text-xs text-sand">Left out of the charts above; the plan still counts it.</p>
+                  <p className="text-xs text-sand">
+                    {g.held === "elsewhere" && g.kind !== "recurring"
+                      ? "Left out of the charts above and your plan, so Money won't plan or check its transfer to your saver. Tick it to count it again."
+                      : "Left out of the charts above and your plan: nothing on Money counts it until you tick it again."}
+                  </p>
                 )}
                 {regular && <RegularFit plan={regular} today={today} />}
                 {regular?.startSeen && (

@@ -181,6 +181,11 @@ export type BudgetData = {
   weekAmount?: { of: string; pence: number } | null;
   /** What the money is for, in order: savings, yearly costs and debts. */
   goals?: Goal[];
+  /**
+   * The goals the owner left out, taken out of `goals` (withoutLeftOut) so nothing
+   * counts them; kept here so the page and Claude can still list them.
+   */
+  leftOut?: Goal[];
   /** The moves the plan asked for on the last payday, as the owner was shown them. */
   paydayTransfers?: { payday: string; transfers: { goal: number; name: string; pence: number }[] } | null;
   /** Unsorted spending in each of the 8 weeks before this one, oldest first. */
@@ -242,6 +247,8 @@ export type Goal = {
   spentPence: number;
   /** A regular cost's own fields (kind recurring). */
   regular?: Regular;
+  /** The owner unticked it on Money: every calculation leaves it out (left-out.ts). */
+  leftOut?: boolean;
 };
 
 /** A regular cost to take on: what it costs, how often, and what it replaces. */
@@ -820,6 +827,7 @@ export function parseGoal(g: Row): Goal {
     movedPence: num(g.moved_pence) ?? 0,
     spentPence: num(g.spent_pence) ?? 0,
     ...(g.kind === "recurring" && { regular: parseRegular(g) }),
+    ...(g.in_charts === false && { leftOut: true }),
   };
 }
 

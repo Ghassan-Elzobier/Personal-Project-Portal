@@ -39,6 +39,7 @@ import {
   type Regular,
 } from "./budget.ts";
 import { forecast, recentPace } from "./forecast.ts";
+import { withoutLeftOut } from "./left-out.ts";
 import { walk } from "./moves.ts";
 import { daysBetween, following, GAP, occurrencesIn, yearlyPence, type Bill } from "./recurring.ts";
 
@@ -291,11 +292,12 @@ function startOf(data: BudgetData, g: Goal, today: string, paydays: string[]): s
  * The budget with every regular cost counted, in goal order, each seeing the ones
  * before it: from the start the owner set, or the first payday it fits (not at all when
  * it doesn't fit within a year). A paid-off debt's bill ends first (withDebtEnds), so
- * the costs see the room it leaves. Apply it right after reading the budget, so the
- * page, Today, the engine and Claude count the same thing.
+ * the costs see the room it leaves. The goals the owner left out go before anything
+ * (withoutLeftOut), so nothing counts them. Apply it right after reading the budget, so
+ * the page, Today, the engine and Claude count the same thing.
  */
 export function withOngoing(read: BudgetData, today: string): BudgetData {
-  const data = withDebtEnds(read, today);
+  const data = withDebtEnds(withoutLeftOut(read, today), today);
   const goals = (data.goals ?? []).filter(isOngoing).sort(byOrder);
   if (!goals.length) return data;
   const paydays = paydaysFrom(data, today);
@@ -314,7 +316,7 @@ export function budgetData(raw: unknown, today: string): BudgetData {
 
 /** Each regular cost's card: when it fits at the plan and at the recent pace, and what it costs net. */
 export function ongoingPlans(read: BudgetData, today: string): OngoingPlan[] {
-  const data = withDebtEnds(read, today);
+  const data = withDebtEnds(withoutLeftOut(read, today), today);
   const goals = (data.goals ?? []).filter(isOngoing).sort(byOrder);
   const paydays = paydaysFrom(data, today);
   const pace = recentPace(data);
