@@ -175,6 +175,68 @@ export function allocate(data: BudgetData, from: string): Allocation | null {
   return plan;
 }
 
+/** One cost a pay cycle pays before anything else: a bill, a fixed category's month, or a debt's payment. */
+export type Cost = {
+  kind: "bill" | "category" | "debt";
+  /** The bill's merchant, the category's key, or the debt goal's id. */
+  key: string;
+  name: string;
+  /** The Money category it is in (a bill's, or the category itself); null for none. */
+  category: string | null;
+  /** The bill's id, for a bill (a regular cost's made-up bill has a negative one). */
+  billId: number | null;
+  /** Over the cycle; not rounded. */
+  pence: number;
+};
+
+/**
+ * What a pay cycle pays first, cost by cost: bills on their days in the cycle; fixed
+ * categories without a bill found, by the month (their budget, or their typical month);
+ * and a debt's payment when it isn't one of the bills already. A bill with money put by
+ * for it in a goal is the goal's job, not this cycle's. `goals` are the active goals in
+ * the share-out. The share-out's commitments are their sum.
+ */
+export function costsIn(data: BudgetData, from: string, to: string, goals: Goal[]): Cost[] {
+  const months = daysBetween(from, to) / MONTH_DAYS;
+  const putBy = new Set(
+    goals.filter((g) => g.kind === "sinking" && g.held === "account" && g.merchantKey).map((g) => g.merchantKey),
+  );
+  const active = (data.bills ?? []).filter((b) => b.status === "active");
+  const bills = active.filter((b) => !putBy.has(b.merchantKey));
+  const billed = billedCategories(active);
+  const billMerchants = new Set(bills.map((b) => b.merchantKey));
+  return [
+    ...bills.map((b): Cost => ({
+      kind: "bill",
+      key: b.merchantKey,
+      name: b.name ?? "A bill",
+      category: b.category,
+      billId: b.id,
+      pence: occurrencesIn(b, from, to).length * b.expectedPence,
+    })),
+    ...data.categories
+      .filter((c) => !billed.has(c.key))
+      .map((c): Cost => ({
+        kind: "category",
+        key: c.key,
+        name: c.name,
+        category: c.key,
+        billId: null,
+        pence: (fixedMonthly(c)?.pence ?? 0) * months,
+      })),
+    ...goals
+      .filter((g) => g.kind === "debt" && g.paymentPence && !(g.merchantKey && billMerchants.has(g.merchantKey)))
+      .map((g): Cost => ({
+        kind: "debt",
+        key: String(g.id),
+        name: g.name,
+        category: "debts",
+        billId: null,
+        pence: Math.min(savedNow(g), g.paymentPence! * months),
+      })),
+  ].filter((c) => c.pence > 0);
+}
+
 /**
  * The waterfall for the cycle from a payday, with a given pay; each share's finish left
  * for allocate. A regular cost isn't shared out: it is a bill by then (ongoing.ts).
@@ -183,30 +245,14 @@ export function shareOut(data: BudgetData, from: string, pay: number): Allocatio
   const to = nextPayday(from, data.paydayRule, data.firstPayday);
   const days = daysBetween(from, to);
   const weeks = days / 7;
-  const months = days / MONTH_DAYS;
   const goals = (data.goals ?? [])
     .filter((g) => g.status === "active" && sharedOut(g))
     .sort((a, b) => a.position - b.position || a.id - b.id);
 
-  // 1. Bills on their days in the cycle; fixed categories without a bill found, by the
-  // month (their budget, or their typical month); and a debt's payment when it isn't one of the bills already.
-  // A bill with money put by for it in a goal is the goal's job, not this cycle's.
-  const putBy = new Set(
-    goals.filter((g) => g.kind === "sinking" && g.held === "account" && g.merchantKey).map((g) => g.merchantKey),
-  );
-  const active = (data.bills ?? []).filter((b) => b.status === "active");
-  const bills = active.filter((b) => !putBy.has(b.merchantKey));
-  const billed = billedCategories(active);
-  const billMerchants = new Set(bills.map((b) => b.merchantKey));
-  const commitments = Math.round(
-    bills.reduce((s, b) => s + occurrencesIn(b, from, to).length * b.expectedPence, 0) +
-      data.categories
-        .filter((c) => !billed.has(c.key))
-        .reduce((s, c) => s + (fixedMonthly(c)?.pence ?? 0) * months, 0) +
-      goals
-        .filter((g) => g.kind === "debt" && g.paymentPence && !(g.merchantKey && billMerchants.has(g.merchantKey)))
-        .reduce((s, g) => s + Math.min(savedNow(g), g.paymentPence! * months), 0),
-  );
+  // 1. Bills, fixed categories and debts' payments for the cycle (costsIn).
+  const costs = costsIn(data, from, to, goals);
+  const sum = (kind: Cost["kind"]) => costs.filter((c) => c.kind === kind).reduce((s, c) => s + c.pence, 0);
+  const commitments = Math.round(sum("bill") + sum("category") + sum("debt"));
 
   // 2. The floor.
   const floorWeek = data.weeklyFloorPence ?? 0;
