@@ -5,13 +5,7 @@ import { toast } from "@/components/toaster";
 import type { AffordCheck } from "@/lib/money/displaces";
 import { useAction } from "../kit";
 import { checkAfford, savePlanned } from "./actions";
-
-const VERDICT: Record<AffordCheck["verdict"], string> = {
-  fits: "text-mint",
-  tight: "text-sand",
-  out: "text-coral",
-  unknown: "text-muted",
-};
+import { AffordAnswer } from "./afford-answer";
 
 /** Plan a purchase: what, how much, when, and how it's paid for. "Can I afford it?" answers before you choose. */
 export function PlannedForm({ today }: { today: string }) {
@@ -104,9 +98,7 @@ export function PlannedForm({ today }: { today: string }) {
       </div>
       <div aria-live="polite">
         {check && (
-          <div className="space-y-2 rounded-xl bg-white/5 p-3 text-sm">
-            <p className={VERDICT[check.verdict]}>{check.reason}</p>
-            {asked?.displaces && <p className="text-muted">{asked.displaces}</p>}
+          <AffordAnswer check={check} displaces={asked?.displaces ?? ""}>
             {check.options.length > 0 && (
               <ul className="space-y-2" aria-label="Ways to pay for it">
                 {check.options.map((o) => {
@@ -128,7 +120,7 @@ export function PlannedForm({ today }: { today: string }) {
                 })}
               </ul>
             )}
-          </div>
+          </AffordAnswer>
         )}
       </div>
       <div className="flex flex-wrap gap-2">

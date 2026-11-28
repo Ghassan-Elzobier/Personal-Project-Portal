@@ -19,6 +19,7 @@ import {
 } from "@/components/ui";
 import { LifeHeader, Steps } from "@/app/life/parts";
 import { TimedChecklist } from "@/app/life/checklist";
+import { AffordAnswer } from "@/app/life/money/afford-answer";
 import { DailyBars } from "@/components/daily-bars";
 import { TodoRow } from "@/components/todos";
 
@@ -358,7 +359,7 @@ export default async function DesignPage() {
 
       <Section
         title="Life pieces"
-        note="The Life header, with the shared Tabs, Steps (a method, or the Cook view's get ready), a timed checklist (the gym's warm-up and recovery), Ring and a to-do row (on the To-dos page and Today: tick, move, delete) as they look on Life's greens."
+        note="The Life header, with the shared Tabs, Steps (a method, or the Cook view's get ready), a timed checklist (the gym's warm-up and recovery), the answer to “Can I afford it?” (Money's This week and planned purchases), Ring and a to-do row (on the To-dos page and Today: tick, move, delete) as they look on Life's greens."
       >
         <div className="space-y-5 rounded-2xl bg-moss p-4 sm:p-5">
           <LifeHeader eyebrow="Life" title="Page heading">
@@ -390,6 +391,12 @@ export default async function DesignPage() {
               { text: "Couch stretch, 30 s a side", seconds: 60, optional: true },
             ]}
           />
+          <div className="card-life">
+            <AffordAnswer
+              check={{ verdict: "fits", reason: "It fits without changing your weekly amount." }}
+              displaces="About 3 days of your weekly amount."
+            />
+          </div>
           <ul className="divide-y divide-white/5 card-life py-1 sm:py-2">
             <TodoRow todo={{ gid: "0", title: "Renew the example permit", dueOn: today, doneAt: null }} today={today} />
             <TodoRow
