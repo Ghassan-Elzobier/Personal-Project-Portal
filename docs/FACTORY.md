@@ -19,7 +19,7 @@ hooks and checks, because all of them live in this repository.
 | --- | --- | --- |
 | Terminal or VS Code | Ask for the change. Big ones: plan mode first (Shift+Tab). | Claude follows `/ship`: branch, build, verify, pull request, CI green. |
 | Phone or browser | Start a task at claude.ai/code or in the Claude app's Code tab. | A cloud session does the same, then turns on auto-fix for its PR. |
-| GitHub | Open an issue from a template and write `@claude` in it, or comment `@claude` on a PR. | The Claude workflow does the work, opens a pull request saying `Closes #N` (no "Create PR" link to tap), and answers in the thread. It starts the local database first, so "`@claude` re-render the screenshots" on a PR whose look changed on purpose (one from a cloud session, say) commits them and lists each image for your label. |
+| GitHub | Open an issue from a template and write `@claude` in it, or comment `@claude` on a PR. | The Claude workflow does the work, pushes its branch and answers in the thread; a last job on a fresh runner then opens the pull request under your account with your `OWNER_PR_TOKEN` (setup step 11), saying `Closes #N`, and links it on the issue (no "Create PR" link to tap unless opening fails). Claude never sees the token. On a PR it pushes to that branch and opens nothing new. It starts the local database first, so "`@claude` re-render the screenshots" on a PR whose look changed on purpose (one from a cloud session, say) commits them and lists each image for your label. |
 | Nothing | The weekly routines run on their own (setup below). | A refactor PR and a factory-improvement PR, when there is something worth doing. |
 | Nothing: the live portal hits an error | The error triage runs every 30 minutes. | A bug issue for the error, and a fix PR from Claude ("Errors become fixes" below). |
 | Nothing: R&D runs four times a day | Each run takes one focus and researches how that part of the portal or the factory could be better ("Research and development" below). | An `rnd` issue with one proposal, its evidence and its sources, when one is worth your time, and straight away a pull request that builds it. Merge it, or decline it by closing the issue as not planned. |
@@ -512,14 +512,14 @@ Done once by you, since each needs your accounts. About fifteen minutes.
    until CI on main has captured the pages once, on the next merge. To run it
    less often, set the repository variable `RND_RUNS_PER_DAY`; to try it, run
    "R&D" from the Actions tab.
-11. **Pull requests under your account.** R&D build opens its pull requests as
-   you, so they sit with yours. On github.com: Settings, Developer settings,
+11. **Pull requests under your account.** R&D build and `@claude` on an issue open
+   their pull requests as you, so they sit with yours. On github.com: Settings, Developer settings,
    Personal access tokens, Fine-grained tokens, Generate new token. Pick this
    repository only; under Repository permissions, set Pull requests to "Read
    and write" (Contents "Read-only" and Metadata come with it); give it up to a
    year. Then in this repository: Settings, Secrets and variables, Actions, New
    repository secret, named `OWNER_PR_TOKEN`. Until it's there, a build pushes its
-   branch and fails saying so, and you open the pull request by hand. Every
+   branch and fails saying so, with a "Create PR" link on the issue. Every
    Claude job already commits under your name, with no token needed.
 
 ## Sources
