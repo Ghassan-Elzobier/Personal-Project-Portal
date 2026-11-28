@@ -419,9 +419,18 @@ export function fixedMonthly(c: BudgetCategory): FixedMonthly | null {
   return { pence: median(paid), source: "typical", paidMonths: paid.length };
 }
 
-/** The categories bills Money found cover: they count on their days, not by the month. */
+/** The categories one bill covers: its own, and any its payments land in (see `Bill.covers`). */
+export function coveredBy(b: Bill): string[] {
+  return [...(b.category !== null ? [b.category] : []), ...(b.covers ?? [])];
+}
+
+/**
+ * The categories bills Money found cover: they count on their days, not by the month.
+ * A bill sorted into another category still covers the one its payments land in, so
+ * sorting changes where a bill is listed, never how much is counted.
+ */
 export function billedCategories(bills: Bill[] = []): Set<string> {
-  return new Set(bills.filter((b) => b.status === "active" && b.category !== null).map((b) => b.category!));
+  return new Set(bills.filter((b) => b.status === "active").flatMap(coveredBy));
 }
 
 export type Typical = { key: string; name: string; pence: number; paidMonths: number; since: string };
