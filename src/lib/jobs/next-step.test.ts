@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isLive, needsNextStep } from "./next-step.ts";
+import { suggestedStep } from "./next-step.ts";
 
 // Made-up roles: the repository is public.
 const role = (name: string, stage: string, plan: { action?: string; on?: string | null; closed?: boolean } = {}) => ({
@@ -70,4 +71,36 @@ test("a dated next action takes a role off the list, and nothing in progress lea
     0,
   );
   assert.deepEqual(needsNextStep([]), []);
+});
+
+test("an application is offered a follow-up, dated after today", () => {
+  const step = suggestedStep("applied", "2026-11-28");
+  assert.equal(step?.next_action, "Follow up if no reply");
+  assert.ok(step && step.next_action_on > "2026-11-28");
+});
+
+test("an interview is offered a step naming the must-haves you can show, dated tomorrow", () => {
+  const step = suggestedStep("interview", "2026-11-28", ["C++", "Vulkan"]);
+  assert.match(step?.next_action ?? "", /C\+\+/);
+  assert.match(step?.next_action ?? "", /Vulkan/);
+  assert.equal(step?.next_action_on, "2026-11-29");
+  assert.equal(suggestedStep("interview", "2026-11-28")?.next_action, "Prepare for the interview");
+  assert.equal(
+    suggestedStep("interview", "2026-11-28", ["A", "B", "C", "D"])?.next_action,
+    "Prepare to show A, B and C",
+  );
+});
+
+test("a role not started or over is offered no step", () => {
+  for (const stage of ["new", "rejected", "passed"]) assert.equal(suggestedStep(stage, "2026-11-28"), null);
+});
+
+test("every suggested step is under 300 characters and dated from today on", () => {
+  const long = Array.from({ length: 3 }, (_, i) => `${"Skill".repeat(40)} ${i}`);
+  for (const stage of ["saved", "applied", "interview", "offer"]) {
+    const step = suggestedStep(stage, "2026-11-28", long);
+    assert.ok(step, stage);
+    assert.ok(step.next_action.length < 300, stage);
+    assert.ok(step.next_action_on >= "2026-11-28", stage);
+  }
 });

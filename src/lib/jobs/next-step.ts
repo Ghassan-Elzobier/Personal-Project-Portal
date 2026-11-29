@@ -49,3 +49,45 @@ export function applyBy(closesOn: string, today: string): { next_action: string;
   const before = addDays(closesOn, -1);
   return { next_action: `Apply, closes ${shortDate(closesOn)}`, next_action_on: before < today ? today : before };
 }
+
+/**
+ * How many days out each stage's usual step falls. Named here so they are easy to tune:
+ * apply soon (most applications arrive in a posting's first days), follow up after about
+ * a week and a half of silence, prepare the day before, and answer an offer promptly.
+ */
+export const STEP_DAYS = { saved: 3, applied: 10, interview: 1, offer: 2 } as const;
+
+/** The longest next action the tracker keeps. */
+const MAX_ACTION = 300;
+
+/**
+ * The step a role in progress usually takes next, dated, for the owner to accept in one
+ * tap; never filled in by itself. An interview names up to three must-haves the owner can
+ * show evidence for (`Fit.showing`), so "what to show" reaches the plan. None for a role
+ * not started or over.
+ */
+export function suggestedStep(
+  stage: string,
+  today: string,
+  showing: string[] = [],
+): { next_action: string; next_action_on: string } | null {
+  const step = (text: string, days: number) => ({
+    next_action: text.length >= MAX_ACTION ? `${text.slice(0, MAX_ACTION - 2)}…` : text,
+    next_action_on: addDays(today, days),
+  });
+  switch (stage) {
+    case "saved":
+      return step("Apply", STEP_DAYS.saved);
+    case "applied":
+      return step("Follow up if no reply", STEP_DAYS.applied);
+    case "interview": {
+      const names = showing.slice(0, 3);
+      const joined = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+      return step(joined ? `Prepare to show ${joined}` : "Prepare for the interview", STEP_DAYS.interview);
+    }
+    case "offer":
+      return step("Reply to the offer", STEP_DAYS.offer);
+    default:
+      return null;
+  }
+}

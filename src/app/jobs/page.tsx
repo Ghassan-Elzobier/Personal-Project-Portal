@@ -100,6 +100,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           key={selected.gid}
           role={selected}
           pay={pay}
+          today={board.today}
           body={detail?.ok ? detail.value.body : ""}
           events={detail?.ok ? detail.value.events : []}
           closeHref={closeHref}
