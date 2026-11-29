@@ -2,7 +2,7 @@
 
 import { useEffect, useOptimistic, useRef, useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
-import { CopyButton } from "@/components/copy-button";
+import { PromptCopy } from "@/components/prompt-copy";
 import { toast } from "@/components/toaster";
 import { nextExerciseStatus, tallyExercises, type ExerciseStatus } from "@/lib/study/review";
 import {
@@ -33,8 +33,15 @@ export type PanelData = {
   connections: { short: string; href: string; done: boolean; why: string }[];
   /** The skills this unit teaches, and how many open roles ask for each. */
   market?: { name: string; must: number; soft: number }[];
-  /** The prompt that starts a lesson on this unit in the Claude app, and lessons so far. */
-  learn?: { prompt: string; sessions: { gid: string; kind: string; goal: string; date: string }[] };
+  /**
+   * The prompt that starts a lesson on this unit in the Claude app, and lessons so far.
+   * `practice` starts a practice session, offered once the unit has had a lesson.
+   */
+  learn?: {
+    prompt: string;
+    practice?: string;
+    sessions: { gid: string; kind: string; goal: string; date: string }[];
+  };
 };
 
 function useRun() {
@@ -111,10 +118,17 @@ function Learn({ learn }: { learn: NonNullable<PanelData["learn"]> }) {
         Paste this into the Claude app. It probes what you know, then teaches one checked step at a time, and the portal
         keeps the record.
       </p>
-      <div className="flex gap-2">
-        <input readOnly value={learn.prompt} aria-label="Lesson prompt" className="field-input text-sm" />
-        <CopyButton value={learn.prompt} label="Copy prompt" />
-      </div>
+      <PromptCopy value={learn.prompt} label="Lesson prompt" />
+      {learn.practice && (
+        <>
+          <h3 className="pt-2 text-sm font-semibold">Practise with Claude</h3>
+          <p className="text-sm text-body">
+            Problems you haven&apos;t seen, mixed with earlier lessons, so you use what you learned rather than reread
+            it.
+          </p>
+          <PromptCopy value={learn.practice} label="Practice prompt" />
+        </>
+      )}
       {learn.sessions.length > 0 && (
         <ul className="space-y-1 text-sm text-body">
           {learn.sessions.map((s) => (
