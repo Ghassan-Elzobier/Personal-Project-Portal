@@ -8,6 +8,7 @@ import { ToggleChip } from "@/components/ui";
 import { shortDate } from "@/lib/dates/week";
 import { BANDS, type RequirementView, type SkillStatus } from "@/lib/jobs/match";
 import type { RoleView } from "@/lib/jobs/load";
+import { isLive, suggestedStep } from "@/lib/jobs/next-step";
 import { LEVELS } from "@/lib/jobs/skills";
 import { editRoleDetails, readRoleAdvert, setTracking } from "./actions";
 
@@ -189,7 +190,10 @@ export function RolePane({
   closeHref,
   loadError,
   pay = [],
+  today,
 }: {
+  /** Today, from the server's clock, so a suggested step is dated from it. */
+  today: string;
   /** What the salary would mean for the owner's money plan, in a few lines. */
   pay?: string[];
   role: RoleView;
@@ -224,6 +228,11 @@ export function RolePane({
       const result = await setTracking(role.gid, patch);
       if (result.error) toast(result.error, { tone: "error" });
     });
+
+  // While a role in progress has no dated step, offer its stage's usual one. Nothing is
+  // filled in until the owner taps it.
+  const suggestion =
+    isLive({ stage, closed_at: role.closed_at }) && !actionOn ? suggestedStep(stage, today, role.fit.showing) : null;
 
   const unstated = role.fit.must.some((m) => m.level === "unstated");
   const flags: ReactNode[] = [];
@@ -364,6 +373,24 @@ export function RolePane({
               />
             </label>
           </div>
+          {suggestion && (
+            <button
+              type="button"
+              disabled={pending}
+              aria-busy={pending || undefined}
+              onClick={() => {
+                setAction(suggestion.next_action);
+                setActionOn(suggestion.next_action_on);
+                save(suggestion);
+              }}
+              className="btn-ghost min-h-11 justify-start px-4 py-1.5 text-left text-sm"
+            >
+              <span>
+                <span className="text-muted">Suggested: </span>
+                {suggestion.next_action}, by {shortDate(suggestion.next_action_on)}
+              </span>
+            </button>
+          )}
 
           <label className="block text-sm">
             <span className="mb-1 block font-semibold">Notes</span>
