@@ -19,6 +19,7 @@ import {
 } from "@/components/ui";
 import { LifeHeader, Steps } from "@/app/life/parts";
 import { TimedChecklist } from "@/app/life/checklist";
+import { WeighForm } from "@/app/life/weigh-form";
 import { AffordAnswer } from "@/app/life/money/afford-answer";
 import { DailyBars } from "@/components/daily-bars";
 import { Donut } from "@/components/donut";
@@ -360,7 +361,7 @@ export default async function DesignPage() {
 
       <Section
         title="Life pieces"
-        note="The Life header, with the shared Tabs, Steps (a method, or the Cook view's get ready), a timed checklist (the gym's warm-up and recovery), the answer to “Can I afford it?” (Money's This week and planned purchases), the Donut of where the pay goes (Money's forecast: numbered slices, largest first, and a group opens to list what is in it), Ring and a to-do row (on the To-dos page and Today: tick, move, delete) as they look on Life's greens."
+        note="The Life header, with the shared Tabs, Steps (a method, or the Cook view's get ready), a timed checklist (the gym's warm-up and recovery), the answer to “Can I afford it?” (Money's This week and planned purchases), the Donut of where the pay goes (Money's forecast: numbered slices, largest first, and a group opens to list what is in it), Ring, a to-do row (on the To-dos page and Today: tick, move, delete) and the weigh-in form (Body's card and Today's Weigh in row: it starts from the last weight, steps 0.1 kg) as they look on Life's greens."
       >
         <div className="space-y-5 rounded-2xl bg-moss p-4 sm:p-5">
           <LifeHeader eyebrow="Life" title="Page heading">
@@ -440,6 +441,9 @@ export default async function DesignPage() {
               today={today}
             />
           </ul>
+          <div className="card-life">
+            <WeighForm day={today} start={71.3} last={71.3} />
+          </div>
           <div className="grid grid-cols-3 gap-3">
             <Ring value={2} max={3} label="Gym" sub="2 of 3" />
             <Ring value={17} max={21} label="Meals" sub="17 of 21" color="var(--color-sand)" />

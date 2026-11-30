@@ -142,3 +142,18 @@ test("a fresh week's shop is on your day with its list, comes next when it is ne
   assert.equal(own.end, 630);
   assert.equal(own.detail, shop.detail);
 });
+
+test("the weigh-in carries the latest weight before today, so Today's form starts from it", () => {
+  const weights = [
+    { day: "2026-11-10", kg: 72.0 },
+    { day: "2026-11-13", kg: 71.3 },
+    { day: "2026-11-12", kg: 71.6 },
+    { day: "2026-11-15", kg: 70.0 },
+  ];
+  const s = buildState({ ...raw, weights }, date);
+  const weigh = yourDay(date, null, s, 6 * 60).items.find((i) => i.kind === "weigh");
+  assert.equal(weigh?.lastKg, 71.3);
+  const none = yourDay(date, null, buildState(raw, date), 6 * 60).items.find((i) => i.kind === "weigh");
+  assert.ok(none, "has a weigh-in");
+  assert.equal(none.lastKg, undefined);
+});
