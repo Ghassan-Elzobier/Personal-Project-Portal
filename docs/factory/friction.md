@@ -53,6 +53,8 @@ Format: `- YYYY-MM-DD · area · what happened · what would have prevented it (
 
 ## Done
 
+- 2026-12-02 · ci · Dependabot's #281 and #282 showed "cancelled" Guard checks: opening a pull request with two labels started three Guard runs, and the concurrency group cancelled two, so the pull requests looked failed beside the run that passed (re-running both cancelled runs at once cancelled one again) · the guard has no concurrency group now; each run takes seconds
+
 - 2026-11-14 · review · the Claude review passed without posting anything, three times (#38 in 5 seconds, #69 and #73 after seven turns), and a silent review looked like a pass · the cause was the plugin's first step: it stops when Claude has already commented or it judges the change trivial, so every push after a first review was skipped by design; the review now follows the factory's own instructions (.claude/commands/review-pr.md), always posts a comment naming the commit, and a script fails the job when none does (this PR)
 - 2026-11-18 · e2e · every new save needs a test in `e2e/state-fresh.spec.ts`, which is protected, so any pull request that adds a save waited for the `approved-test-change` label · the state project matches `e2e/state-*.spec.ts` and runs one file at a time, so a new save test goes in a new file; a unit test holds the config to that (this PR)
 - 2026-11-19 · e2e · `page.clock` replaces the page's own performance timeline, so the first page shots said every page loaded no JavaScript at all (`performance.getEntriesByType("resource")` came back empty) · e2e/page-shots.spec.ts counts requests and bytes from Playwright's side (`requestfinished`), and LCP still comes from a PerformanceObserver (this PR)
