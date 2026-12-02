@@ -5,7 +5,9 @@ import { requireOwner } from "@/lib/auth/access";
 import { usesAsana } from "@/lib/config/env";
 import { shortDate } from "@/lib/dates/week";
 import { loadSessions } from "@/lib/tutor/load";
+import { practicePrompt } from "@/lib/tutor/prompts";
 import { TutorError } from "@/lib/tutor/store";
+import { PromptCopy } from "@/components/prompt-copy";
 import { Empty, ErrorNote, PageHeader } from "@/components/ui";
 import { KindChip, StatusChip } from "./chips";
 
@@ -29,6 +31,19 @@ export default async function LearnPage() {
         Lessons Claude has taught you through the portal: what you answered, how sure you were, and what you were
         taught.
       </PageHeader>
+
+      {loaded.ok && loaded.value.some((s) => s.kind === "teach" && s.status === "done") && (
+        <section aria-labelledby="practise-mix" className="space-y-2 card">
+          <h2 id="practise-mix" className="font-semibold">
+            Practise a mix
+          </h2>
+          <p className="text-sm text-body">
+            Paste this into the Claude app for new problems drawn from across your lessons. Each attempt is recorded
+            here.
+          </p>
+          <PromptCopy value={practicePrompt()} label="Practice prompt" />
+        </section>
+      )}
 
       <p>
         <Link href="/study/graph" className="link">
