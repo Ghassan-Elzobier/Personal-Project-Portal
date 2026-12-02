@@ -140,10 +140,10 @@ export async function suggestCategories(): Promise<Result<{ suggestions: Suggest
   try {
     if (!claudeReady())
       return { error: "Claude isn't set up for the portal (ANTHROPIC_API_KEY), so sort these by hand." };
-    const today = dateIn(now(), timeZone());
-    const state = parseMoney(await store.readMoney(monthStart(today)));
+    const state = parseMoney(await store.readMoney());
     if (state.claudeAccess === "off")
       return { error: "Claude is off for Money. To ask it, choose a level under Claude on this page first." };
+    const today = dateIn(now(), timeZone());
     const merchants = unsortedMerchants(parseTransactions(await store.readTransactions(addDays(today, -60))));
     if (!merchants.length) return { suggestions: [], asked: 0 };
     const suggestions = readSuggestions(

@@ -72,8 +72,7 @@ export const claudePlan = (changes: Record<string, unknown>) =>
     p_changes: changes,
   });
 
-/** The Money state, with category totals and the unsorted count from the first day of `month` (the clock's month). */
-export const readMoney = (month: string) => owner<unknown>("money_read", { p_month: month });
+export const readMoney = () => owner<unknown>("money_read");
 /** Ticks a goal in or out of Money (the budget then carries it); a null goal puts every goal back in. */
 export const setChartGoal = (goal: number | null, inCharts: boolean) =>
   owner<void>("money_set_chart_goal", { p_goal: goal, p_in: inCharts });
