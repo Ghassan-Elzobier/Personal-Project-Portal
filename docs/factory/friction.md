@@ -54,6 +54,8 @@ Format: `- YYYY-MM-DD · area · what happened · what would have prevented it (
 
 ## Done
 
+- 2026-12-02 · money · from 1 December every pull request's Integration failed on "Money with a bank connected looks as approved" (the page 48 px shorter): `money_read` worked out "this month" from the database's `current_date`, so when the real month turned, the suite's November payments (the clock is pinned to 16 November) left this month's spending and unsorted count · the page passes the month now (`money_read(p_month)`); other money functions still take windows from `current_date` (`money_watch`, `money_engine_read`, `money_engine_budget`, the Claude reads), and the 45-day one will move the suite's payments out at the end of December
+
 - 2026-12-02 · ci · Dependabot's #281 and #282 showed "cancelled" Guard checks: opening a pull request with two labels started three Guard runs, and the concurrency group cancelled two, so the pull requests looked failed beside the run that passed (re-running both cancelled runs at once cancelled one again) · the guard has no concurrency group now; each run takes seconds
 
 - 2026-11-14 · review · the Claude review passed without posting anything, three times (#38 in 5 seconds, #69 and #73 after seven turns), and a silent review looked like a pass · the cause was the plugin's first step: it stops when Claude has already commented or it judges the change trivial, so every push after a first review was skipped by design; the review now follows the factory's own instructions (.claude/commands/review-pr.md), always posts a comment naming the commit, and a script fails the job when none does (this PR)

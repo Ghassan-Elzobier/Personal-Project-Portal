@@ -1,3 +1,5 @@
+import { addDays } from "../dates/week.ts";
+
 // Client projects: software the owner builds for other people. They sit in the
 // Work space but belong to the owner alone, like Life: none of it becomes a task,
 // so mentors never see it. Pure, so it is tested with node's test runner. The
@@ -170,6 +172,27 @@ export function summary(tree: readonly ClientView[]): Summary {
     owedPence: tree.reduce((s, c) => s + c.projects.reduce((t, p) => t + p.owedPence, 0), 0),
     next: next ?? null,
   };
+}
+
+export type DueMilestone = { client: string; project: string; milestone: Milestone };
+
+/**
+ * What Today shows: milestones the client has not accepted yet that are overdue,
+ * due today or due tomorrow, on projects that are not closed. Soonest first, so
+ * overdue ones lead.
+ */
+export function dueMilestones(data: ClientsData, today: string): DueMilestone[] {
+  const tomorrow = addDays(today, 1);
+  const clients = new Map(data.clients.map((c) => [c.gid, c.name]));
+  const projects = new Map(data.projects.filter(isLive).map((p) => [p.gid, p]));
+  return data.milestones
+    .filter((m) => m.acceptedOn === null && m.dueOn !== null && m.dueOn <= tomorrow && projects.has(m.projectGid))
+    .sort(byDue)
+    .flatMap((m) => {
+      const project = projects.get(m.projectGid)!;
+      const client = clients.get(project.clientGid);
+      return client === undefined ? [] : [{ client, project: project.title, milestone: m }];
+    });
 }
 
 /** Trimmed text of 1 to `max` characters, or null when there is none or it is too long. */
