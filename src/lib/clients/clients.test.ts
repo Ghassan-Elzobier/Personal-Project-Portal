@@ -17,6 +17,7 @@ import {
   type ClientProject,
   type Milestone,
 } from "./clients.ts";
+import { dueMilestones } from "./clients.ts";
 
 // Every client, project and amount here is made up.
 
@@ -183,4 +184,27 @@ test("days must be real, and stages must be known", () => {
   assert.equal(isStage("dreaming"), false);
   assert.equal(isTimeZone("Europe/Paris"), true);
   assert.equal(isTimeZone("Mars/Olympus_Mons"), false);
+});
+
+test("Today's client milestones: overdue, today and tomorrow, not accepted, on live projects, overdue first", () => {
+  const data = {
+    clients: [client(1, "Example Client"), client(2, "Example Closed Client")],
+    projects: [project(10, 1, "Example glossary", "building"), project(20, 2, "Example old site", "closed")],
+    milestones: [
+      milestone(101, 10, "2026-11-17", null),
+      milestone(102, 10, "2026-11-16", null),
+      milestone(103, 10, "2026-11-12", 50_000),
+      milestone(104, 10, "2026-11-10", null, "2026-11-11"),
+      milestone(105, 10, "2026-11-18", null),
+      milestone(106, 10, null, null),
+      milestone(201, 20, "2026-11-14", null),
+    ],
+  };
+  const due = dueMilestones(data, "2026-11-16");
+  assert.deepEqual(
+    due.map((d) => d.milestone.gid),
+    ["103", "102", "101"],
+  );
+  assert.deepEqual(due[0], { client: "Example Client", project: "Example glossary", milestone: data.milestones[2] });
+  assert.deepEqual(dueMilestones({ clients: [], projects: [], milestones: [] }, "2026-11-16"), []);
 });

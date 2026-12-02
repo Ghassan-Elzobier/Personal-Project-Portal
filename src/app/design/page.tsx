@@ -1,4 +1,5 @@
 import { CopyButton } from "@/components/copy-button";
+import { PromptCopy } from "@/components/prompt-copy";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { requireOwner } from "@/lib/auth/access";
@@ -261,11 +262,14 @@ export default async function DesignPage() {
 
       <Section
         title="Copy"
-        note="CopyButton puts text on the clipboard and says Copied; on a phone that refuses it says so instead."
+        note="CopyButton puts text on the clipboard and says Copied; on a phone that refuses it says so instead. PromptCopy is a prompt to paste into the Claude app: the text in a read-only box beside its button, both 44 px tall."
       >
         <div className="flex flex-wrap gap-2">
           <CopyButton value="Example text to copy" />
           <CopyButton value="Example prompt" label="Copy prompt" className="btn-primary" />
+        </div>
+        <div className="mt-3">
+          <PromptCopy value='Teach me "Example unit" with the portal tutor (task 1).' label="Example prompt" />
         </div>
       </Section>
 

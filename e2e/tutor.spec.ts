@@ -18,3 +18,15 @@ test("a lesson that does not exist is a not-found page", async ({ page }) => {
   const response = await page.goto("/study/learn/999999");
   expect(response?.status()).toBe(404);
 });
+
+// After a finished lesson, the Learn page offers a mixed practice session.
+test("the Learn page offers a practice prompt once a lesson is finished", async ({ page }) => {
+  await page.goto("/study/learn");
+  const prompt = page.getByRole("textbox", { name: "Practice prompt" });
+  await expect(prompt).toHaveValue(/practice session with the portal tutor/);
+  await expect(prompt).toHaveValue(/mixed across my lessons/);
+  const copy = page.getByRole("region", { name: "Practise a mix" }).getByRole("button", { name: "Copy prompt" });
+  expect((await copy.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(wide).toBe(false);
+});
