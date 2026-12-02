@@ -14,6 +14,7 @@ import {
   today,
 } from "@/lib/portal/data";
 import { loadScheduleWeek } from "@/lib/portal/schedule";
+import { calendarAttention } from "@/lib/portal/calendar-attention";
 import { studyTotals } from "@/lib/portal/stats";
 import { formatHours } from "@/lib/tasks/session-log";
 import { studySnapshot } from "@/lib/tasks/native";
@@ -112,6 +113,9 @@ async function OwnerHome() {
   for (const p of perProject) {
     if (!p.open.ok) attention.push({ text: `${projectDef(p.key).title}: ${p.open.error}`, tone: "coral" });
   }
+  // A lapsed Google connection leaves the day and the Life plan short of real events.
+  const calendar = schedule.ok ? calendarAttention(schedule.value.google) : null;
+  if (calendar) attention.push(calendar);
   for (const t of buckets.blocked) {
     attention.push({ text: `Blocked: ${t.name}. Ask for help or split it.`, href: t.url, tone: "coral" });
   }
