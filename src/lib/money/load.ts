@@ -32,7 +32,7 @@ export async function loadMoney(): Promise<(MoneyPage & { error?: undefined }) |
   try {
     const today = dateIn(now(), timeZone());
     const [money, txns, budget] = await Promise.all([
-      readMoney(),
+      readMoney(monthStart(today)),
       readTransactions(addDays(today, -LIST_DAYS)),
       readBudget(monthStart(today), mondayOf(today)),
     ]);
@@ -69,7 +69,10 @@ export async function loadToday(): Promise<{
 } | null> {
   try {
     const today = dateIn(now(), timeZone());
-    const [budget, money] = await Promise.all([readBudget(monthStart(today), mondayOf(today)), readMoney()]);
+    const [budget, money] = await Promise.all([
+      readBudget(monthStart(today), mondayOf(today)),
+      readMoney(monthStart(today)),
+    ]);
     const data = withOngoing(parseBudget(budget), today);
     const view = budgetView(data, today);
     return {

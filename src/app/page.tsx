@@ -14,6 +14,7 @@ import {
   today,
 } from "@/lib/portal/data";
 import { loadScheduleWeek } from "@/lib/portal/schedule";
+import { calendarAttention } from "@/lib/portal/calendar-attention";
 import { studyTotals } from "@/lib/portal/stats";
 import { formatHours } from "@/lib/tasks/session-log";
 import { studySnapshot } from "@/lib/tasks/native";
@@ -39,6 +40,8 @@ import { MoneyCheckIn, MoneyLine, MoneyPrompts } from "./money-line";
 import { loadTodos } from "@/lib/life/todos/operations";
 import { dueSoon, type Todo } from "@/lib/life/todos/todos";
 import { TodoRow } from "@/components/todos";
+import { loadClients } from "@/lib/clients/operations";
+import { dueMilestones } from "@/lib/clients/clients";
 
 export const dynamic = "force-dynamic";
 
@@ -67,38 +70,41 @@ async function OwnerHome() {
   // Never left unhandled: when Study fails the board is dropped below, and Study reports it.
   boardLoad?.catch(() => {});
 
-  const [perProject, comments, schedule, study, overview, board, life, money, target, todos] = await Promise.all([
-    Promise.all(
-      configured.map(async (p) => {
-        const [open, posted, finished] = await Promise.all([
-          attempt(() => openTasks(p.key)),
-          attempt(async () => (await listStatusUpdates(p.key, week.startsAt)).length > 0),
-          attempt(async () =>
-            (await listTasks(p.key, { completedSince: week.startsAt })).filter(
-              (t) => t.completed && t.completed_at && new Date(t.completed_at) >= week.startsAt,
+  const [perProject, comments, schedule, study, overview, board, life, money, target, todos, clients] =
+    await Promise.all([
+      Promise.all(
+        configured.map(async (p) => {
+          const [open, posted, finished] = await Promise.all([
+            attempt(() => openTasks(p.key)),
+            attempt(async () => (await listStatusUpdates(p.key, week.startsAt)).length > 0),
+            attempt(async () =>
+              (await listTasks(p.key, { completedSince: week.startsAt })).filter(
+                (t) => t.completed && t.completed_at && new Date(t.completed_at) >= week.startsAt,
+              ),
             ),
-          ),
-        ]);
-        return { key: p.key, open, posted, finished };
-      }),
-    ),
-    attempt(() => listSessionComments(week.startsAt)),
-    attempt(() => loadScheduleWeek(week, { life: lifeLoad })),
-    usesAsana() ? null : attempt(() => studySnapshot()),
-    studyLoad && attempt(() => studyLoad),
-    // A problem with the job tracker must never take the rest of Today down with it.
-    studyLoad && boardLoad
-      ? studyLoad.then(
-          () => attempt(() => boardLoad),
-          () => null,
-        )
-      : null,
-    lifeLoad,
-    loadToday(),
-    // The pace set on Study, for this week; the deployment's number until one is set.
-    studyTarget(week),
-    loadTodos(),
-  ]);
+          ]);
+          return { key: p.key, open, posted, finished };
+        }),
+      ),
+      attempt(() => listSessionComments(week.startsAt)),
+      attempt(() => loadScheduleWeek(week, { life: lifeLoad })),
+      usesAsana() ? null : attempt(() => studySnapshot()),
+      studyLoad && attempt(() => studyLoad),
+      // A problem with the job tracker must never take the rest of Today down with it.
+      studyLoad && boardLoad
+        ? studyLoad.then(
+            () => attempt(() => boardLoad),
+            () => null,
+          )
+        : null,
+      lifeLoad,
+      loadToday(),
+      // The pace set on Study, for this week; the deployment's number until one is set.
+      studyTarget(week),
+      loadTodos(),
+      // Never throws: when the clients can't be read, Today leaves their lines out and /clients says why.
+      loadClients(),
+    ]);
   const hub = overview?.ok && board?.ok ? hubFrom(board.value, overview.value) : null;
 
   const open = perProject.flatMap((p) => (p.open.ok ? p.open.value : []));
@@ -112,6 +118,9 @@ async function OwnerHome() {
   for (const p of perProject) {
     if (!p.open.ok) attention.push({ text: `${projectDef(p.key).title}: ${p.open.error}`, tone: "coral" });
   }
+  // A lapsed Google connection leaves the day and the Life plan short of real events.
+  const calendar = schedule.ok ? calendarAttention(schedule.value.google) : null;
+  if (calendar) attention.push(calendar);
   for (const t of buckets.blocked) {
     attention.push({ text: `Blocked: ${t.name}. Ask for help or split it.`, href: t.url, tone: "coral" });
   }
@@ -138,6 +147,16 @@ async function OwnerHome() {
         tone: a.next_action_on < date ? "coral" : "sand",
       });
     }
+  }
+  // A client milestone not yet accepted that is late, or due today or tomorrow. Today is the owner's alone.
+  for (const d of clients.error === undefined ? dueMilestones(clients.data, date) : []) {
+    const due = d.milestone.dueOn!;
+    const when = due < date ? `overdue since ${shortDate(due)}` : due === date ? "due today" : "due tomorrow";
+    attention.push({
+      text: `Client: ${d.milestone.title}, ${d.project}, ${when}.`,
+      href: "/clients",
+      tone: due < date ? "coral" : "sand",
+    });
   }
   // One quiet line for all of them: a role in progress with no dated next step never shows above.
   if (hub && hub.unplanned > 0) {

@@ -12,6 +12,7 @@ import { loadStudy, panelFor, type PlanProgress, type StudyOverview, type UnitRo
 import { paceOn } from "@/lib/study/pace";
 import { listComments } from "@/lib/tasks/native";
 import { loadUnitSessions } from "@/lib/tutor/load";
+import { practicePrompt, teachPrompt } from "@/lib/tutor/prompts";
 import { bookHref } from "@/lib/library/links";
 import { formatHours } from "@/lib/tasks/session-log";
 import { StartSessionButton } from "@/components/session-timer";
@@ -110,7 +111,11 @@ export default async function StudyPage({ searchParams }: { searchParams: Promis
               // Left out when the tutor's tables cannot be read, so the page still works.
               learn: unitSessions?.ok
                 ? {
-                    prompt: `Teach me "${selected.unit.name}" with the portal tutor (task ${selected.task.gid}).`,
+                    prompt: teachPrompt({ name: selected.unit.name, taskGid: selected.task.gid }),
+                    // Practice uses what a lesson taught, so it waits for the first one.
+                    practice: unitSessions.value.some((s) => s.kind === "teach")
+                      ? practicePrompt({ name: selected.unit.name, taskGid: selected.task.gid })
+                      : undefined,
                     sessions: unitSessions.value,
                   }
                 : undefined,

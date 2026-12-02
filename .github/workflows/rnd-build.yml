@@ -133,7 +133,7 @@ jobs:
         run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Build the proposal and open a pull request
         id: build
-        uses: anthropics/claude-code-action@f3b070c88125d33dbae5653df5f143101d4ea9dc # v1.0.276
+        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
         env:
           # The owner's claude.ai connectors (the Portal's own data among them) never load here.
           ENABLE_CLAUDEAI_MCP_SERVERS: "false"
@@ -252,7 +252,7 @@ jobs:
       - name: Take the pull request Claude asked for
         # Absent when Claude built nothing and said why on the issue.
         continue-on-error: true
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pr-${{ matrix.issue }}
           path: pr
