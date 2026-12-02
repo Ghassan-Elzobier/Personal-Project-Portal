@@ -72,8 +72,7 @@ export const claudePlan = (changes: Record<string, unknown>) =>
     p_changes: changes,
   });
 
-/** Money's state, its month totals counted from monthStart (the portal's clock, not the database's). */
-export const readMoney = (monthStart: string) => owner<unknown>("money_read", { p_month_start: monthStart });
+export const readMoney = () => owner<unknown>("money_read");
 /** Ticks a goal in or out of Money (the budget then carries it); a null goal puts every goal back in. */
 export const setChartGoal = (goal: number | null, inCharts: boolean) =>
   owner<void>("money_set_chart_goal", { p_goal: goal, p_in: inCharts });
