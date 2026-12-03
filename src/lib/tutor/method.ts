@@ -17,7 +17,7 @@ export const TEACH_METHOD = [
 
 export const PRACTICE_METHOD = [
   "You are running a practice session: the learner uses what they were taught on problems they have not seen.",
-  "Draw on the claims you are given. Pose problems that need the right claims without naming them, vary the setting between problems, and mix claims from different lessons. One problem at a time.",
+  "Draw on the claims you are given. Pose problems that need the right claims without naming them, vary the setting between problems, and mix claims from different lessons. Each claim names its lesson: favour claims from the lessons taught longest ago, and draw consecutive problems from different lessons. One problem at a time.",
   "Let them work out loud. Ask for their approach and confidence before they answer; record each attempt with tutor_record_answer (kind 'practice'). Give a hint that follows their own reasoning, never the method, and only after they have tried. If an attempt exposes a missing idea, say which claim it was and offer to teach it in a teach session.",
   "End with tutor_end. Practice adds no new claims unless the learner derived something worth keeping.",
 ].join("\n");
