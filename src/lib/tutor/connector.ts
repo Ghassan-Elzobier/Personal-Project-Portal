@@ -1,7 +1,7 @@
 import "server-only";
 import { loadStudy } from "../study/load";
 import { err, ok, type Json, type Tool, type ToolResult } from "../mcp/tool";
-import { searchClaims, unitScope } from "./graph";
+import { heldClaims, searchClaims, unitScope } from "./graph";
 import { PRACTICE_METHOD, TEACH_METHOD } from "./method";
 import * as ops from "./operations";
 import { describe, summarize } from "./stats";
@@ -65,7 +65,9 @@ export const TUTOR_TOOLS: Tool[] = [
               needs: row.needs.map((n) => ({ short: n.short, done: n.done })),
             };
         }
-        const graph = await store.readGraph(scope);
+        // Practice mixes across every lesson, so it reads the whole graph; a lesson reads its unit's.
+        const practice = args.kind === "practice";
+        const graph = await store.readGraph(practice ? null : scope);
         const history = graph.sessions
           .filter((s) => s.status !== "open" && (!taskGid || s.task_gid === taskGid))
           .slice(0, 5)
@@ -78,9 +80,9 @@ export const TUTOR_TOOLS: Tool[] = [
           }));
         return ok({
           session: started.session,
-          method: args.kind === "practice" ? PRACTICE_METHOD : TEACH_METHOD,
+          method: practice ? PRACTICE_METHOD : TEACH_METHOD,
           unit,
-          held_claims: graph.claims.slice(-60).map((c) => ({ gid: c.gid, name: c.name, statement: c.statement })),
+          held_claims: heldClaims(practice ? "practice" : "teach", graph.claims, scope),
           earlier_sessions: history,
         });
       });
