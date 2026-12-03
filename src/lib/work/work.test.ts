@@ -309,3 +309,21 @@ test("the portfolio must be in the work workspace and not public", async () => {
   assert.match(portfolioProblem({ workspace: { gid: WORKSPACE }, public: true }, WORKSPACE) ?? "", /public/);
   assert.match(portfolioProblem({ workspace: { gid: "1" } }, WORKSPACE) ?? "", /not in/);
 });
+
+test("by project, the private project shows only work that is in no other project", () => {
+  const place = (projectGid: string, project: string) => ({ projectGid, project, sectionGid: null, section: null });
+  const groups = groupByPlace(
+    [
+      item({ gid: "1", name: "Both", dueOn: "2026-11-17", places: [place("1", "Alpha"), place("99", "Mine")] }),
+      item({ gid: "2", name: "Only mine", dueOn: "2026-11-18", places: [place("99", "Mine")] }),
+    ],
+    "99",
+  );
+  assert.deepEqual(
+    groups.map((g) => [g.project, g.items.map((i) => i.name)]),
+    [
+      ["Alpha", ["Both"]],
+      ["Mine", ["Only mine"]],
+    ],
+  );
+});

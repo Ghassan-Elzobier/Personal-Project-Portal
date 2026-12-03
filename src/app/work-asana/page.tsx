@@ -61,7 +61,7 @@ export default async function WorkAsanaPage({
     );
   }
 
-  const { items, milestones, projects, today, gathered } = loaded.data;
+  const { items, milestones, projects, today, gathered, privateProject } = loaded.data;
   const switcher = (
     <nav aria-label="Views" className="flex flex-wrap gap-2">
       {VIEWS.map((v) => (
@@ -103,7 +103,7 @@ export default async function WorkAsanaPage({
       {view === "timeline" ? (
         <WorkTimeline items={[...items, ...milestones]} today={today} from={from} />
       ) : view === "projects" ? (
-        <ByProject items={items} projects={projects} today={today} />
+        <ByProject items={items} projects={projects} today={today} aside={privateProject} />
       ) : (
         <ByDue items={items} projects={projects} today={today} />
       )}
@@ -147,8 +147,8 @@ function ByDue({ items, projects, today }: ViewProps) {
     ));
 }
 
-function ByProject({ items, projects, today }: ViewProps) {
-  const groups = groupByPlace(items);
+function ByProject({ items, projects, today, aside }: ViewProps & { aside: string | null }) {
+  const groups = groupByPlace(items, aside);
   if (groups.length === 0) return <Empty>Nothing open is assigned to you. Add something below.</Empty>;
   return groups.map((g) => {
     const title = g.section ? `${g.project} · ${g.section}` : g.project;

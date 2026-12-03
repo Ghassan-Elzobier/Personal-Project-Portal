@@ -58,7 +58,7 @@ export const WORK_TOOLS: Tool[] = [
         this_week: g.thisWeek.map(forClaude),
         later: g.later.map(forClaude),
         no_date: g.undated.map(forClaude),
-        by_project: groupByPlace(loaded.data.items).map((p) => ({
+        by_project: groupByPlace(loaded.data.items, loaded.data.privateProject).map((p) => ({
           project: p.project,
           section: p.section,
           gids: p.items.map((i) => i.gid),

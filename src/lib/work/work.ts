@@ -179,7 +179,11 @@ export type PlaceGroup = { key: string; project: string; section: string | null;
  * group's earliest due first, work in no project last. Work in two projects shows
  * under each.
  */
-export function groupByPlace(items: WorkItem[]): PlaceGroup[] {
+/**
+ * The owner's open work by project and section. The private project (`aside`)
+ * holds a copy of everything, so work shows there only when it is in no other project.
+ */
+export function groupByPlace(items: WorkItem[], aside: string | null = null): PlaceGroup[] {
   const groups = new Map<string, PlaceGroup>();
   const put = (key: string, project: string, section: string | null, item: WorkItem) => {
     const g = groups.get(key) ?? { key, project, section, items: [] };
@@ -188,7 +192,9 @@ export function groupByPlace(items: WorkItem[]): PlaceGroup[] {
   };
   for (const item of items.filter((i) => !i.completed && i.mine)) {
     if (item.places.length === 0) put("none", "No project", null, item);
-    for (const p of item.places) put(`${p.projectGid}:${p.sectionGid ?? ""}`, p.project, p.section, item);
+    const others = item.places.filter((p) => p.projectGid !== aside);
+    for (const p of others.length > 0 ? others : item.places)
+      put(`${p.projectGid}:${p.sectionGid ?? ""}`, p.project, p.section, item);
   }
   const first = (g: PlaceGroup) => g.items[0]?.dueOn ?? "9999-12-31";
   return [...groups.values()]

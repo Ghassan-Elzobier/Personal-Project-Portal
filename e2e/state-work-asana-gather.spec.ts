@@ -26,23 +26,23 @@ test("opening Work Asana gathers the owner's open work into their private projec
   page,
   request,
 }) => {
+  // Other suites open the page too, so start from the made-up Asana as it began.
+  await request.post(`${FAKE_ASANA_WORK}/__reset`);
   expect(await myWork(request)).toEqual([]);
   await page.goto("/work-asana");
   await expect(page.getByText("Everything assigned to you is also in")).toBeVisible();
   expect(await myWork(request)).toEqual(["Example design review", "Example overdue report", "Example sensor check"]);
 
-  // Still in its own project and section, with the private project beside it.
+  // By project, still in its own project and section, and shown once: the private
+  // project only holds a copy.
   await page.goto("/work-asana?view=projects");
   await expect(
     page
       .getByRole("region", { name: "Example Product · Example Doing", exact: true })
       .getByRole("heading", { name: "Example sensor check", exact: true }),
   ).toBeVisible();
-  await expect(
-    page
-      .getByRole("region", { name: "Example My Work", exact: true })
-      .getByRole("heading", { name: "Example sensor check", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Example sensor check", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Example My Work", exact: true })).toHaveCount(0);
 
   // Sync now runs it again, and changes nothing that is already there.
   await page.getByRole("button", { name: "Sync now" }).click();

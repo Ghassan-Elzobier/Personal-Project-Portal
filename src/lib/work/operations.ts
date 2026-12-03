@@ -1,6 +1,6 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
-import { timeZone } from "../config/env";
+import { timeZone, workAsanaMyProjectGid } from "../config/env";
 import { now } from "../dates/clock";
 import { dateIn, isDay } from "../dates/week";
 import { asanaTracker, workAsanaConfigured, WorkAsanaError, type Gathered, type WorkTracker } from "./asana";
@@ -38,6 +38,8 @@ export type WorkData = {
   milestones: WorkItem[];
   projects: WorkProject[];
   today: string;
+  /** The owner's private project, which mirrors their work: views leave it out where the work has another place. */
+  privateProject: string | null;
   /** What gathering into the owner's private project did on this read: null when none is set. */
   gathered: Gathered | { error: string } | null;
 };
@@ -65,7 +67,17 @@ export async function loadWork(): Promise<
       tracker.projects(),
     ]);
     const { items, gathered } = await gatherInto(listed);
-    return { data: { items, milestones, projects, gathered, today: dateIn(now(), timeZone()) }, configured: true };
+    return {
+      data: {
+        items,
+        milestones,
+        projects,
+        gathered,
+        privateProject: workAsanaMyProjectGid(),
+        today: dateIn(now(), timeZone()),
+      },
+      configured: true,
+    };
   } catch (e) {
     return { error: message(e, "Your work Asana could not be read. Try again in a minute.") };
   }
