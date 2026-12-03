@@ -4,7 +4,7 @@ import { timeZone } from "../config/env";
 import { now } from "../dates/clock";
 import { dateIn, isDay } from "../dates/week";
 import { asanaTracker, workAsanaConfigured, WorkAsanaError, type WorkTracker } from "./asana";
-import { cleanName, cleanNotes, isGid, type WorkItem, type WorkProject } from "./work";
+import { cleanName, cleanNotes, datesProblem, isGid, type WorkItem, type WorkProject } from "./work";
 
 // Every read and change of the work Asana, shared by the Work Asana page's actions
 // and Claude's tools (./connector.ts), so a button and a tool can never allow
@@ -25,13 +25,20 @@ const NO_NAME = "Write what it is, in up to 300 characters.";
 const NO_DAY = "Pick a real day, or none.";
 const NO_NOTES = "The description fits in 4,000 characters.";
 const NO_PROJECT = "Pick one of the projects set up for the portal, or none.";
+const NO_SECTION = "Pick a section of one of the projects set up for the portal.";
 const NO_KIND = "Say whether it is a task or a milestone.";
 const NOTHING = "Say what to change.";
 const NOT_FOUND = "That is not one of your tasks in your work Asana.";
 
 const message = (e: unknown, fallback: string) => (e instanceof WorkAsanaError ? e.message : fallback);
 
-export type WorkData = { items: WorkItem[]; projects: WorkProject[]; today: string };
+export type WorkData = {
+  items: WorkItem[];
+  /** Colleagues' milestones in the allowed projects, read only, for the timeline. */
+  milestones: WorkItem[];
+  projects: WorkProject[];
+  today: string;
+};
 
 /** The owner's open work and the projects new work may go into, read live; or why not. */
 export async function loadWork(): Promise<
@@ -39,8 +46,12 @@ export async function loadWork(): Promise<
 > {
   if (!workAsanaConfigured()) return { configured: false };
   try {
-    const [items, projects] = await Promise.all([tracker.listMine(), tracker.projects()]);
-    return { data: { items, projects, today: dateIn(now(), timeZone()) }, configured: true };
+    const [items, milestones, projects] = await Promise.all([
+      tracker.listMine(),
+      tracker.projectMilestones(),
+      tracker.projects(),
+    ]);
+    return { data: { items, milestones, projects, today: dateIn(now(), timeZone()) }, configured: true };
   } catch (e) {
     return { error: message(e, "Your work Asana could not be read. Try again in a minute.") };
   }
@@ -60,10 +71,14 @@ async function change<T>(run: () => Promise<T>): Promise<Result<T>> {
 export type AddInput = {
   name: unknown;
   kind?: unknown;
+  startOn?: unknown;
   dueOn?: unknown;
   notes?: unknown;
   projectGid?: unknown;
+  sectionGid?: unknown;
 };
+
+const blank = (v: unknown) => v === undefined || v === null || v === "";
 
 /** Adds a task or milestone, assigned to the owner. */
 export async function addWork(input: AddInput): Promise<Result<WorkItem>> {
@@ -71,22 +86,39 @@ export async function addWork(input: AddInput): Promise<Result<WorkItem>> {
   if (!name) return { error: NO_NAME };
   const kind = input.kind ?? "task";
   if (kind !== "task" && kind !== "milestone") return { error: NO_KIND };
-  const dueOn = input.dueOn === undefined || input.dueOn === null || input.dueOn === "" ? null : input.dueOn;
+  const dueOn = blank(input.dueOn) ? null : input.dueOn;
   if (dueOn !== null && !isDay(dueOn)) return { error: NO_DAY };
+  const startOn = blank(input.startOn) ? null : input.startOn;
+  if (startOn !== null && !isDay(startOn)) return { error: NO_DAY };
+  const problem = datesProblem(startOn, dueOn);
+  if (problem) return { error: problem };
   const notes = cleanNotes(input.notes);
   if (notes === undefined) return { error: NO_NOTES };
-  const projectGid =
-    input.projectGid === undefined || input.projectGid === null || input.projectGid === "" ? null : input.projectGid;
+  const projectGid = blank(input.projectGid) ? null : input.projectGid;
   if (projectGid !== null && !isGid(projectGid)) return { error: NO_PROJECT };
-  return change(() => tracker.add({ name, kind, dueOn, notes, projectGid }));
+  const sectionGid = blank(input.sectionGid) ? null : input.sectionGid;
+  if (sectionGid !== null && (!isGid(sectionGid) || projectGid === null)) return { error: NO_SECTION };
+  return change(() => tracker.add({ name, kind, startOn, dueOn, notes, projectGid, sectionGid }));
 }
 
-export type UpdateInput = { name?: unknown; dueOn?: unknown; completed?: unknown };
+export type UpdateInput = {
+  name?: unknown;
+  startOn?: unknown;
+  dueOn?: unknown;
+  completed?: unknown;
+  sectionGid?: unknown;
+};
 
 /** Renames, re-dates, completes or reopens one of the owner's tasks or milestones. */
 export async function updateWork(gid: unknown, input: UpdateInput): Promise<Result<WorkItem>> {
   if (!isGid(gid)) return { error: NOT_FOUND };
-  const patch: { name?: string; dueOn?: string | null; completed?: boolean } = {};
+  const patch: {
+    name?: string;
+    startOn?: string | null;
+    dueOn?: string | null;
+    completed?: boolean;
+    sectionGid?: string;
+  } = {};
   if (input.name !== undefined) {
     const name = cleanName(input.name);
     if (!name) return { error: NO_NAME };
@@ -96,6 +128,15 @@ export async function updateWork(gid: unknown, input: UpdateInput): Promise<Resu
     const dueOn = input.dueOn === null || input.dueOn === "" ? null : input.dueOn;
     if (dueOn !== null && !isDay(dueOn)) return { error: NO_DAY };
     patch.dueOn = dueOn;
+  }
+  if (input.startOn !== undefined) {
+    const startOn = input.startOn === null || input.startOn === "" ? null : input.startOn;
+    if (startOn !== null && !isDay(startOn)) return { error: NO_DAY };
+    patch.startOn = startOn;
+  }
+  if (input.sectionGid !== undefined) {
+    if (!isGid(input.sectionGid)) return { error: NO_SECTION };
+    patch.sectionGid = input.sectionGid;
   }
   if (input.completed !== undefined) {
     if (typeof input.completed !== "boolean") return { error: NOTHING };

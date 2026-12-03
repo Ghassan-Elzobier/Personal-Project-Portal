@@ -1,6 +1,17 @@
 import "server-only";
 import { workAsanaBase, workAsanaProjectGids, workAsanaToken, workAsanaWorkspaceGid } from "../config/env";
-import { fromAsana, isGid, isMine, type AsanaWorkTask, type WorkItem, type WorkKind, type WorkProject } from "./work";
+import {
+  datesProblem,
+  fromAsana,
+  isGid,
+  isMine,
+  projectMilestone,
+  type AsanaWorkTask,
+  type WorkItem,
+  type WorkKind,
+  type WorkProject,
+  type WorkSection,
+} from "./work";
 
 // The only module that talks to the work Asana. Everything else asks the
 // WorkTracker below, so when this moves behind another service (a work portal's
@@ -12,7 +23,9 @@ import { fromAsana, isGid, isMine, type AsanaWorkTask, type WorkItem, type WorkK
 // tasks assigned to "me" in that workspace, and every change first reads the task
 // and refuses unless it is assigned to the owner and in that workspace
 // (./work.ts, isMine). New tasks are assigned to the owner, and go only into the
-// projects WORK_ASANA_PROJECTS names.
+// projects WORK_ASANA_PROJECTS names, or their sections. The one wider read, which
+// the owner chose: colleagues' milestones in those same projects, for the
+// timeline, never changed.
 
 export class WorkAsanaError extends Error {
   readonly status: number;
@@ -26,16 +39,28 @@ export class WorkAsanaError extends Error {
 export type NewWork = {
   name: string;
   kind: WorkKind;
+  startOn: string | null;
   dueOn: string | null;
   notes: string | null;
   projectGid: string | null;
+  /** A section of that project, or null for its default. */
+  sectionGid: string | null;
 };
-export type WorkChange = { name?: string; dueOn?: string | null; completed?: boolean };
+export type WorkChange = {
+  name?: string;
+  startOn?: string | null;
+  dueOn?: string | null;
+  completed?: boolean;
+  /** Moves it into this section of an allowed project. */
+  sectionGid?: string;
+};
 
 export type WorkTracker = {
   /** The owner's open tasks and milestones. */
   listMine(): Promise<WorkItem[]>;
-  /** The projects new work may go into. */
+  /** Colleagues' open milestones in the allowed projects, read only, for the timeline. */
+  projectMilestones(): Promise<WorkItem[]>;
+  /** The projects new work may go into, with their sections. */
   projects(): Promise<WorkProject[]>;
   add(input: NewWork): Promise<WorkItem>;
   update(gid: string, change: WorkChange): Promise<WorkItem>;
@@ -44,12 +69,16 @@ export type WorkTracker = {
 const FIELDS = [
   "name",
   "resource_subtype",
+  "start_on",
   "due_on",
   "completed",
   "permalink_url",
   "assignee.gid",
   "workspace.gid",
+  "memberships.project.gid",
   "memberships.project.name",
+  "memberships.section.gid",
+  "memberships.section.name",
 ].join(",");
 
 /** Whether the work Asana is set up on this deployment. */
@@ -122,31 +151,75 @@ const PAGE = 100;
 /** Ten pages is a thousand open tasks; past that, something is wrong. */
 const MAX_PAGES = 10;
 
+/** Every open task a /tasks query finds, page by page. */
+async function openTasks(filter: Record<string, string>): Promise<AsanaWorkTask[]> {
+  const tasks: AsanaWorkTask[] = [];
+  let offset: string | null = null;
+  for (let i = 0; i < MAX_PAGES; i++) {
+    const query = new URLSearchParams({
+      ...filter,
+      // Only open tasks: Asana returns those not completed since now.
+      completed_since: "now",
+      limit: String(PAGE),
+      opt_fields: FIELDS,
+    });
+    if (offset) query.set("offset", offset);
+    const page = await answer<{ data: AsanaWorkTask[]; next_page?: { offset?: unknown } | null }>(`/tasks?${query}`);
+    tasks.push(...page.data);
+    offset = typeof page.next_page?.offset === "string" ? page.next_page.offset : null;
+    if (!offset) break;
+  }
+  return tasks;
+}
+
+const NOT_ALLOWED = "New work can only go into the projects set up for the portal.";
+
+/** An allowed project, checked live to be in the work workspace; refuses anything else. */
+async function allowedProject(gid: string, workspace: string): Promise<{ gid: string; name: string }> {
+  // Checked live too, so a gid set for the wrong workspace never takes work there.
+  if (!workAsanaProjectGids().includes(gid)) throw new WorkAsanaError(NOT_ALLOWED, 403);
+  const p = await call<{ gid?: unknown; name?: unknown; workspace?: { gid?: unknown } }>(
+    `/projects/${gid}?opt_fields=name,workspace.gid`,
+  );
+  if (p.workspace?.gid !== workspace || !isGid(p.gid) || typeof p.name !== "string")
+    throw new WorkAsanaError(NOT_ALLOWED, 403);
+  return { gid: p.gid, name: p.name };
+}
+
+/** The project a section belongs to, which must be an allowed one. */
+async function sectionsProject(sectionGid: string, workspace: string): Promise<string> {
+  if (!isGid(sectionGid)) throw new WorkAsanaError(NOT_ALLOWED, 403);
+  const section = await call<{ project?: { gid?: unknown } | null }>(`/sections/${sectionGid}?opt_fields=project.gid`);
+  const projectGid = section.project?.gid;
+  if (!isGid(projectGid)) throw new WorkAsanaError(NOT_ALLOWED, 403);
+  await allowedProject(projectGid, workspace);
+  return projectGid;
+}
+
 export const asanaTracker: WorkTracker = {
   async listMine() {
     const { workspace } = settings();
     const owner = await me();
-    const items: WorkItem[] = [];
-    let offset: string | null = null;
-    for (let i = 0; i < MAX_PAGES; i++) {
-      const query = new URLSearchParams({
-        assignee: "me",
-        workspace,
-        // Only open tasks: Asana returns those not completed since now.
-        completed_since: "now",
-        limit: String(PAGE),
-        opt_fields: FIELDS,
-      });
-      if (offset) query.set("offset", offset);
-      const page = await answer<{ data: AsanaWorkTask[]; next_page?: { offset?: unknown } | null }>(`/tasks?${query}`);
-      for (const task of page.data) {
-        const item = fromAsana(task, owner, workspace);
-        if (item) items.push(item);
+    const tasks = await openTasks({ assignee: "me", workspace });
+    return tasks.map((t) => fromAsana(t, owner, workspace)).filter((i): i is WorkItem => i !== null);
+  },
+
+  async projectMilestones() {
+    const { workspace } = settings();
+    const owner = await me();
+    const found = new Map<string, WorkItem>();
+    for (const gid of workAsanaProjectGids()) {
+      try {
+        await allowedProject(gid, workspace);
+      } catch {
+        continue; // Not in the work workspace: left out, never read.
       }
-      offset = typeof page.next_page?.offset === "string" ? page.next_page.offset : null;
-      if (!offset) break;
+      for (const task of await openTasks({ project: gid })) {
+        const item = projectMilestone(task, owner, workspace);
+        if (item) found.set(item.gid, item);
+      }
     }
-    return items;
+    return [...found.values()];
   },
 
   async projects() {
@@ -158,9 +231,15 @@ export const asanaTracker: WorkTracker = {
           `/projects/${gid}?opt_fields=name,workspace.gid`,
         );
         // A project from another workspace is left out, so a mistyped gid can't open a door.
-        return p.workspace?.gid === workspace && isGid(p.gid) && typeof p.name === "string"
-          ? { gid: p.gid, name: p.name }
-          : null;
+        if (p.workspace?.gid !== workspace || !isGid(p.gid) || typeof p.name !== "string") return null;
+        const sections = await call<{ gid?: unknown; name?: unknown }[]>(`/projects/${gid}/sections?opt_fields=name`);
+        return {
+          gid: p.gid,
+          name: p.name,
+          sections: sections.filter(
+            (x): x is WorkSection => isGid(x.gid) && typeof x.name === "string" && x.name !== "",
+          ),
+        };
       }),
     );
     return found.filter((p): p is WorkProject => p !== null);
@@ -168,15 +247,20 @@ export const asanaTracker: WorkTracker = {
 
   async add(input) {
     const { workspace } = settings();
-    if (input.projectGid !== null && !workAsanaProjectGids().includes(input.projectGid))
-      throw new WorkAsanaError("New work can only go into the projects set up for the portal.", 403);
-    if (input.projectGid !== null) {
-      // Checked live too, so a gid set for the wrong workspace never takes work there.
-      const p = await call<{ workspace?: { gid?: unknown } }>(`/projects/${input.projectGid}?opt_fields=workspace.gid`);
-      if (p.workspace?.gid !== workspace)
-        throw new WorkAsanaError("New work can only go into the projects set up for the portal.", 403);
+    if (input.projectGid !== null) await allowedProject(input.projectGid, workspace);
+    if (input.sectionGid !== null) {
+      if (input.projectGid === null || (await sectionsProject(input.sectionGid, workspace)) !== input.projectGid)
+        throw new WorkAsanaError("Pick a section of the project the work goes into.", 400);
     }
+    const problem = datesProblem(input.startOn, input.dueOn);
+    if (problem) throw new WorkAsanaError(problem, 400);
     const owner = await me();
+    const place =
+      input.projectGid === null
+        ? {}
+        : input.sectionGid === null
+          ? { projects: [input.projectGid] }
+          : { memberships: [{ project: input.projectGid, section: input.sectionGid }] };
     const task = await call<AsanaWorkTask>(`/tasks?opt_fields=${FIELDS}`, {
       method: "POST",
       body: {
@@ -184,8 +268,9 @@ export const asanaTracker: WorkTracker = {
         resource_subtype: input.kind === "milestone" ? "milestone" : "default_task",
         assignee: owner,
         workspace,
-        ...(input.projectGid ? { projects: [input.projectGid] } : {}),
+        ...place,
         ...(input.dueOn ? { due_on: input.dueOn } : {}),
+        ...(input.startOn ? { start_on: input.startOn } : {}),
         ...(input.notes ? { notes: input.notes } : {}),
       },
     });
@@ -195,11 +280,25 @@ export const asanaTracker: WorkTracker = {
   async update(gid, change) {
     const { workspace } = settings();
     const owner = await me();
-    await mine(gid, owner, workspace);
+    const current = shaped(await mine(gid, owner, workspace), owner, workspace);
     const body: Record<string, unknown> = {};
     if (change.name !== undefined) body.name = change.name;
-    if (change.dueOn !== undefined) body.due_on = change.dueOn;
     if (change.completed !== undefined) body.completed = change.completed;
+    if (change.dueOn !== undefined || change.startOn !== undefined) {
+      const dueOn = change.dueOn !== undefined ? change.dueOn : current.dueOn;
+      // Clearing the due day clears the start day too, unless a start day was asked for.
+      let startOn = change.startOn !== undefined ? change.startOn : current.startOn;
+      if (dueOn === null && change.startOn === undefined) startOn = null;
+      const problem = datesProblem(startOn, dueOn);
+      if (problem) throw new WorkAsanaError(problem, 400);
+      body.due_on = dueOn;
+      body.start_on = startOn;
+    }
+    if (change.sectionGid !== undefined) {
+      await sectionsProject(change.sectionGid, workspace);
+      await call(`/sections/${change.sectionGid}/addTask`, { method: "POST", body: { task: gid } });
+    }
+    if (Object.keys(body).length === 0) return shaped(await mine(gid, owner, workspace), owner, workspace);
     const task = await call<AsanaWorkTask>(`/tasks/${gid}?opt_fields=${FIELDS}`, { method: "PUT", body });
     return shaped(task, owner, workspace);
   },

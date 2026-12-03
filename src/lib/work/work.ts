@@ -17,27 +17,41 @@ export type WorkItem = {
   gid: string;
   name: string;
   kind: WorkKind;
+  /** The day work starts, for the timeline. Asana only keeps one when there is a due day. */
+  startOn: string | null;
   dueOn: string | null;
   completed: boolean;
   /** The projects it is in, by name, for a label. */
   projects: string[];
+  /** Each project it is in, with its section there. */
+  places: WorkPlace[];
   /** Where it opens in Asana. */
   url: string | null;
+  /**
+   * False for a colleague's milestone in one of the allowed projects: shown on the
+   * timeline so the owner can plan around it, never changed.
+   */
+  mine: boolean;
 };
 
-export type WorkProject = { gid: string; name: string };
+export type WorkPlace = { projectGid: string; project: string; sectionGid: string | null; section: string | null };
+
+export type WorkSection = { gid: string; name: string };
+export type WorkProject = { gid: string; name: string; sections: WorkSection[] };
 
 /** A task as Asana sends it, with only the fields the portal asks for. */
 export type AsanaWorkTask = {
   gid?: unknown;
   name?: unknown;
   resource_subtype?: unknown;
+  start_on?: unknown;
   due_on?: unknown;
   completed?: unknown;
   permalink_url?: unknown;
   assignee?: { gid?: unknown } | null;
   workspace?: { gid?: unknown } | null;
-  memberships?: { project?: { name?: unknown } | null }[] | null;
+  memberships?:
+    { project?: { gid?: unknown; name?: unknown } | null; section?: { gid?: unknown; name?: unknown } | null }[] | null;
 };
 
 export const isGid = (value: unknown): value is string => typeof value === "string" && /^\d{1,30}$/.test(value);
@@ -53,19 +67,50 @@ export function isMine(task: AsanaWorkTask, me: string, workspace: string): bool
 
 /** Asana's task in the portal's shape, or null when it isn't the owner's or is malformed. */
 export function fromAsana(task: AsanaWorkTask, me: string, workspace: string): WorkItem | null {
-  if (!isMine(task, me, workspace) || !isGid(task.gid) || typeof task.name !== "string") return null;
-  const projects = (task.memberships ?? [])
-    .map((m) => m?.project?.name)
-    .filter((n): n is string => typeof n === "string" && n !== "");
+  if (!isMine(task, me, workspace)) return null;
+  return shape(task, true);
+}
+
+/**
+ * A colleague's milestone, read from one of the allowed projects, or null for
+ * anything else: only milestones in the work workspace, and never the owner's own
+ * (those come from fromAsana, with their buttons).
+ */
+export function projectMilestone(task: AsanaWorkTask, me: string, workspace: string): WorkItem | null {
+  if (task.workspace?.gid !== workspace || task.resource_subtype !== "milestone" || task.assignee?.gid === me)
+    return null;
+  return shape(task, false);
+}
+
+function shape(task: AsanaWorkTask, mine: boolean): WorkItem | null {
+  if (!isGid(task.gid) || typeof task.name !== "string") return null;
+  const places: WorkPlace[] = [];
+  for (const m of task.memberships ?? []) {
+    const p = m?.project;
+    if (!p || !isGid(p.gid) || typeof p.name !== "string" || places.some((x) => x.projectGid === p.gid)) continue;
+    const s = m.section;
+    const named = s && isGid(s.gid) && typeof s.name === "string";
+    places.push({
+      projectGid: p.gid,
+      project: p.name,
+      sectionGid: named ? (s.gid as string) : null,
+      section: named ? (s.name as string) : null,
+    });
+  }
+  const dueOn = isDay(task.due_on) ? task.due_on : null;
+  const startOn = dueOn && isDay(task.start_on) && task.start_on <= dueOn ? task.start_on : null;
   return {
     gid: task.gid,
     name: task.name,
     kind: task.resource_subtype === "milestone" ? "milestone" : "task",
-    dueOn: isDay(task.due_on) ? task.due_on : null,
+    startOn,
+    dueOn,
     completed: task.completed === true,
-    projects: [...new Set(projects)],
+    projects: [...new Set(places.map((p) => p.project).filter((n) => n !== ""))],
+    places,
     url:
       typeof task.permalink_url === "string" && task.permalink_url.startsWith("https://") ? task.permalink_url : null,
+    mine,
   };
 }
 
@@ -90,7 +135,7 @@ export type WorkGroups = {
 /** Open items, split the way the page shows them: milestones apart, tasks by when they are due. */
 export function groupWork(items: WorkItem[], today: string): WorkGroups {
   const sunday = addDays(today, 6 - weekdayIndex(today));
-  const open = items.filter((i) => !i.completed).sort(byDue);
+  const open = items.filter((i) => !i.completed && i.mine).sort(byDue);
   const tasks = open.filter((i) => i.kind === "task");
   return {
     milestones: open.filter((i) => i.kind === "milestone"),
@@ -115,4 +160,86 @@ export function cleanNotes(value: unknown): string | null | undefined {
   const notes = value.trim();
   if (notes === "") return null;
   return [...notes].length <= NOTES_MAX ? notes : undefined;
+}
+
+/**
+ * Whether a start and due day can go together: Asana keeps a start day only
+ * alongside a due day, on or before it. A message for people, or null when fine.
+ */
+export function datesProblem(startOn: string | null, dueOn: string | null): string | null {
+  if (startOn === null) return null;
+  if (dueOn === null) return "A start day needs a due day too.";
+  return startOn <= dueOn ? null : "The start day must be on or before the due day.";
+}
+
+export type PlaceGroup = { key: string; project: string; section: string | null; items: WorkItem[] };
+
+/**
+ * The owner's open work by project, then section, in the order a plan reads: each
+ * group's earliest due first, work in no project last. Work in two projects shows
+ * under each.
+ */
+export function groupByPlace(items: WorkItem[]): PlaceGroup[] {
+  const groups = new Map<string, PlaceGroup>();
+  const put = (key: string, project: string, section: string | null, item: WorkItem) => {
+    const g = groups.get(key) ?? { key, project, section, items: [] };
+    g.items.push(item);
+    groups.set(key, g);
+  };
+  for (const item of items.filter((i) => !i.completed && i.mine)) {
+    if (item.places.length === 0) put("none", "No project", null, item);
+    for (const p of item.places) put(`${p.projectGid}:${p.sectionGid ?? ""}`, p.project, p.section, item);
+  }
+  const first = (g: PlaceGroup) => g.items[0]?.dueOn ?? "9999-12-31";
+  return [...groups.values()]
+    .map((g) => ({ ...g, items: [...g.items].sort(byDue) }))
+    .sort((a, b) => {
+      if (a.key === "none" || b.key === "none") return a.key === "none" ? 1 : -1;
+      return (
+        a.project.localeCompare(b.project) ||
+        first(a).localeCompare(first(b)) ||
+        (a.section ?? "").localeCompare(b.section ?? "")
+      );
+    });
+}
+
+export type TimelineRow = { item: WorkItem; from: string; to: string };
+export type TimelineLane = { key: string; title: string; rows: TimelineRow[] };
+export type Timeline = { start: string; end: string; weeks: number; lanes: TimelineLane[]; undated: number };
+
+const DAY_MS = 86_400_000;
+const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
+
+/**
+ * The timeline: Monday-aligned weeks from two weeks back (or `from`), wide enough
+ * for the last due day, 8 to 26 weeks. One lane per project, the owner's work and
+ * colleagues' milestones together, each row a bar from start (or due) to due.
+ */
+export function timeline(items: WorkItem[], today: string, from?: string): Timeline {
+  const earliest = from && isDay(from) ? from : addDays(today, -14);
+  const start = addDays(earliest, -weekdayIndex(earliest));
+  const open = items.filter((i) => !i.completed);
+  const dated = open.filter((i) => i.dueOn !== null);
+  const lastDue = dated.reduce((max, i) => (i.dueOn! > max ? i.dueOn! : max), today);
+  const weeks = Math.min(26, Math.max(8, Math.ceil((dayNumber(lastDue) - dayNumber(start) + 7) / 7)));
+  const end = addDays(start, weeks * 7 - 1);
+  const lanes = new Map<string, TimelineLane>();
+  for (const item of dated) {
+    const from = item.startOn ?? item.dueOn!;
+    if (item.dueOn! < start || from > end) continue;
+    const place = item.places[0];
+    const key = place?.projectGid ?? "none";
+    const lane = lanes.get(key) ?? { key, title: place?.project ?? "No project", rows: [] };
+    if (!lane.rows.some((r) => r.item.gid === item.gid)) lane.rows.push({ item, from, to: item.dueOn! });
+    lanes.set(key, lane);
+  }
+  const sorted = [...lanes.values()]
+    .map((l) => ({ ...l, rows: l.rows.sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)) }))
+    .sort((a, b) => (a.key === "none" ? 1 : b.key === "none" ? -1 : a.title.localeCompare(b.title)));
+  return { start, end, weeks, lanes: sorted, undated: open.filter((i) => i.mine && i.dueOn === null).length };
+}
+
+/** Where a day falls across the timeline, as a percentage of its width. */
+export function position(t: Pick<Timeline, "start" | "weeks">, day: string): number {
+  return ((dayNumber(day) - dayNumber(t.start)) / (t.weeks * 7)) * 100;
 }

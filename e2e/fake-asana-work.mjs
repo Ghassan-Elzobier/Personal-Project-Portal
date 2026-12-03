@@ -1,9 +1,10 @@
 // A made-up work Asana for the end-to-end suite, so no test ever reaches the real
 // one. It answers the few calls src/lib/work/asana.ts makes, in Asana's shape:
 // who the token belongs to, the open tasks assigned to them in a workspace, one
-// task, a project, and creating and changing a task. Its tasks include one assigned
-// to someone else and one in another workspace, which the portal must never show
-// or change. POST /__reset puts every task back as it started. Playwright starts it
+// task, a project and its sections, a project's tasks, and creating, changing and
+// moving a task. Its tasks include one assigned to someone else and one in another
+// workspace, which the portal must never show or change, and a colleague's
+// milestone, which the timeline shows read only. POST /__reset puts every task back as it started. Playwright starts it
 // beside the app (playwright.config.ts), and scripts/e2e-env.sh points the app at it.
 import { createServer } from "node:http";
 
@@ -18,11 +19,24 @@ const PROJECTS = {
   9001: { gid: "9001", name: "Example Product", workspace: { gid: WORKSPACE } },
   9002: { gid: "9002", name: "Example Elsewhere", workspace: { gid: OTHER_WORKSPACE } },
 };
+const SECTIONS = {
+  9101: { gid: "9101", name: "Example To do", project: { gid: "9001" } },
+  9102: { gid: "9102", name: "Example Doing", project: { gid: "9001" } },
+  9201: { gid: "9201", name: "Example Outside", project: { gid: "9002" } },
+};
 
 // The suite's clock is pinned to Monday 16 November 2026 (e2e/env.ts).
 const START = [
   { gid: "6001", name: "Example overdue report", due_on: "2026-11-12", subtype: "default_task", assignee: ME },
-  { gid: "6002", name: "Example sensor check", due_on: "2026-11-19", subtype: "default_task", assignee: ME },
+  {
+    gid: "6002",
+    name: "Example sensor check",
+    start_on: "2026-11-16",
+    due_on: "2026-11-19",
+    subtype: "default_task",
+    assignee: ME,
+    section: "9102",
+  },
   { gid: "6003", name: "Example design review", due_on: "2026-12-04", subtype: "milestone", assignee: ME },
   {
     gid: "6004",
@@ -39,6 +53,17 @@ const START = [
     assignee: ME,
     workspace: OTHER_WORKSPACE,
   },
+  { gid: "6006", name: "Example team launch", due_on: "2027-01-15", subtype: "milestone", assignee: SOMEONE_ELSE },
+  {
+    gid: "6007",
+    name: "Example outside milestone",
+    due_on: "2026-12-01",
+    subtype: "milestone",
+    assignee: SOMEONE_ELSE,
+    project: "9002",
+    section: "9201",
+    workspace: OTHER_WORKSPACE,
+  },
 ];
 
 let tasks = [];
@@ -46,8 +71,10 @@ let next = 6100;
 const reset = () => {
   tasks = START.map((t) => ({
     project: "9001",
+    section: "9101",
     workspace: WORKSPACE,
     completed: false,
+    start_on: null,
     ...t,
   }));
 };
@@ -59,12 +86,20 @@ const shape = (t) => ({
   resource_type: "task",
   name: t.name,
   resource_subtype: t.subtype,
+  start_on: t.start_on ?? null,
   due_on: t.due_on ?? null,
   completed: t.completed,
   permalink_url: `https://app.asana.com/0/${t.project ?? 0}/${t.gid}`,
   assignee: t.assignee ? { gid: t.assignee, resource_type: "user" } : null,
   workspace: { gid: t.workspace, resource_type: "workspace" },
-  memberships: t.project ? [{ project: { gid: t.project, name: PROJECTS[t.project]?.name ?? "" } }] : [],
+  memberships: t.project
+    ? [
+        {
+          project: { gid: t.project, name: PROJECTS[t.project]?.name ?? "" },
+          section: t.section ? { gid: t.section, name: SECTIONS[t.section]?.name ?? "" } : null,
+        },
+      ]
+    : [],
 });
 
 const send = (res, status, body) => {
@@ -103,7 +138,33 @@ createServer(async (req, res) => {
     const p = PROJECTS[project[1]];
     return p ? send(res, 200, { data: p }) : missing(res);
   }
+  const projectSections = /^\/projects\/(\d+)\/sections$/.exec(url.pathname);
+  if (req.method === "GET" && projectSections) {
+    if (!PROJECTS[projectSections[1]]) return missing(res);
+    const list = Object.values(SECTIONS).filter((x) => x.project.gid === projectSections[1]);
+    return send(res, 200, { data: list.map((x) => ({ gid: x.gid, name: x.name })) });
+  }
+  const section = /^\/sections\/(\d+)$/.exec(url.pathname);
+  if (req.method === "GET" && section) {
+    const x = SECTIONS[section[1]];
+    return x ? send(res, 200, { data: x }) : missing(res);
+  }
+  const addTask = /^\/sections\/(\d+)\/addTask$/.exec(url.pathname);
+  if (req.method === "POST" && addTask) {
+    const x = SECTIONS[addTask[1]];
+    const body = await readBody(req);
+    const t = tasks.find((y) => y.gid === body?.task);
+    if (!x || !t) return missing(res);
+    t.project = x.project.gid;
+    t.section = x.gid;
+    return send(res, 200, { data: {} });
+  }
 
+  if (req.method === "GET" && url.pathname === "/tasks" && url.searchParams.get("project")) {
+    const open = url.searchParams.get("completed_since") === "now";
+    const list = tasks.filter((t) => t.project === url.searchParams.get("project") && (!open || !t.completed));
+    return send(res, 200, { data: list.map(shape), next_page: null });
+  }
   if (req.method === "GET" && url.pathname === "/tasks") {
     const assignee = url.searchParams.get("assignee") === "me" ? ME : url.searchParams.get("assignee");
     const workspace = url.searchParams.get("workspace");
@@ -117,17 +178,25 @@ createServer(async (req, res) => {
     const body = await readBody(req);
     if (!body || typeof body.name !== "string" || !body.workspace)
       return send(res, 400, { errors: [{ message: "name and workspace" }] });
-    const projectGid = Array.isArray(body.projects) ? body.projects[0] : undefined;
+    const membership = Array.isArray(body.memberships) ? body.memberships[0] : undefined;
+    const projectGid = membership?.project ?? (Array.isArray(body.projects) ? body.projects[0] : undefined);
+    if (membership && SECTIONS[membership.section]?.project.gid !== membership.project)
+      return send(res, 400, { errors: [{ message: "section not in project" }] });
+    if (body.start_on && !body.due_on) return send(res, 400, { errors: [{ message: "start needs due" }] });
     if (projectGid && PROJECTS[projectGid]?.workspace.gid !== body.workspace)
       return send(res, 400, { errors: [{ message: "project not in workspace" }] });
     const t = {
       gid: String(next++),
       name: body.name,
+      start_on: body.start_on ?? null,
       due_on: body.due_on ?? null,
       subtype: body.resource_subtype === "milestone" ? "milestone" : "default_task",
       assignee: body.assignee === "me" ? ME : body.assignee,
       workspace: body.workspace,
       project: projectGid,
+      section:
+        membership?.section ??
+        (projectGid ? Object.values(SECTIONS).find((x) => x.project.gid === projectGid)?.gid : undefined),
       completed: false,
     };
     tasks.push(t);
@@ -143,7 +212,11 @@ createServer(async (req, res) => {
       const body = await readBody(req);
       if (!body) return send(res, 400, { errors: [{ message: "json" }] });
       if (typeof body.name === "string") t.name = body.name;
+      const due = "due_on" in body ? body.due_on : t.due_on;
+      const start = "start_on" in body ? body.start_on : t.start_on;
+      if (start && (!due || start > due)) return send(res, 400, { errors: [{ message: "start after due" }] });
       if ("due_on" in body) t.due_on = body.due_on;
+      if ("start_on" in body) t.start_on = body.start_on;
       if (typeof body.completed === "boolean") t.completed = body.completed;
       return send(res, 200, { data: shape(t) });
     }

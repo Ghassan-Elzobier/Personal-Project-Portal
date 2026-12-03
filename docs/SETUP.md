@@ -50,8 +50,11 @@ own token, so the two never mix.
    new tasks go to your My Tasks only. Projects in another workspace are ignored.
 6. Redeploy.
 
-Only tasks assigned to the token's owner, in that workspace, are ever shown or
-changed: every change reads the task first and refuses anything else. To cut the
+Only tasks assigned to the token's owner, in that workspace, are ever changed:
+every change reads the task first and refuses anything else. The one wider read,
+by the owner's choice: the Timeline view also shows colleagues' open milestones
+in the `WORK_ASANA_PROJECTS` projects, read only, to plan around. Start days and
+sections can be set from the page or by Claude. To cut the
 portal off, delete the token in Asana. Every call to Asana is in
 `src/lib/work/asana.ts`, so moving this behind another service changes that file
 alone.
