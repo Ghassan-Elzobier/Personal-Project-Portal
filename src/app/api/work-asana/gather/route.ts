@@ -20,7 +20,13 @@ export async function GET(request: Request) {
   if (result.error !== undefined) return NextResponse.json({ ran: false }, { status: 502 });
   return NextResponse.json(
     result.value
-      ? { ran: true, added: result.value.added, left: result.value.left, projectsAdded: result.value.projectsAdded }
+      ? {
+          ran: true,
+          added: result.value.added,
+          left: result.value.left,
+          projectsAdded: result.value.projectsAdded,
+          portfolioFailed: result.value.portfolioError !== null,
+        }
       : { ran: false, code: "NOT_SET" },
   );
 }

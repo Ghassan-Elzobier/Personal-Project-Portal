@@ -78,6 +78,9 @@ export default async function WorkAsanaPage({
         {header}
         {switcher}
         {gathered && "error" in gathered && <ErrorNote title="Not gathered" message={gathered.error} />}
+        {gathered && !("error" in gathered) && gathered.portfolioError && (
+          <ErrorNote title="Portfolio not filled" message={gathered.portfolioError} />
+        )}
         {gathered && !("error" in gathered) && (
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
             <div className="space-y-1">
@@ -87,7 +90,7 @@ export default async function WorkAsanaPage({
                   {gathered.left > 0 ? `, with ${gathered.left} more to add on the next sync.` : "."}
                 </p>
               )}
-              {gathered.portfolio && (
+              {gathered.portfolio && !gathered.portfolioError && (
                 <p>
                   Every project you have work in is in <span className="text-body">{gathered.portfolio}</span>.
                 </p>

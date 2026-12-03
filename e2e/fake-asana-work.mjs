@@ -26,6 +26,8 @@ const PROJECTS = {
 // The owner's own portfolio, which the portal fills with the projects they have work in.
 const PORTFOLIO = { gid: "9500", name: "Example Portfolio", workspace: { gid: WORKSPACE }, public: false };
 let portfolioItems = [];
+// Set by POST /__no_portfolio: portfolios answer as on a plan without them.
+let portfolioGone = false;
 
 const SECTIONS = {
   9101: { gid: "9101", name: "Example To do", project: { gid: "9001" } },
@@ -78,6 +80,7 @@ let tasks = [];
 let next = 6100;
 const reset = () => {
   portfolioItems = ["9001"];
+  portfolioGone = false;
   tasks = START.map((t) => ({
     project: "9001",
     section: "9101",
@@ -157,6 +160,10 @@ createServer(async (req, res) => {
     });
     return send(res, 204);
   }
+  if (req.method === "POST" && url.pathname === "/__no_portfolio") {
+    portfolioGone = true;
+    return send(res, 204);
+  }
   if (req.method === "GET" && url.pathname === "/__portfolio") return send(res, 200, { items: portfolioItems });
   if (req.headers.authorization !== `Bearer ${TOKEN}`)
     return send(res, 401, { errors: [{ message: "Not Authorized" }] });
@@ -168,6 +175,8 @@ createServer(async (req, res) => {
     const p = PROJECTS[project[1]];
     return p ? send(res, 200, { data: p }) : missing(res);
   }
+  if (portfolioGone && url.pathname.startsWith("/portfolios/"))
+    return send(res, 402, { errors: [{ message: "Payment Required" }] });
   if (req.method === "GET" && url.pathname === `/portfolios/${PORTFOLIO.gid}`)
     return send(res, 200, { data: PORTFOLIO });
   if (req.method === "GET" && url.pathname === `/portfolios/${PORTFOLIO.gid}/items`)

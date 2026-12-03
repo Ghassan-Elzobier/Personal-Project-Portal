@@ -90,3 +90,16 @@ test("a project the owner gets work in is added to their portfolio, and offered 
   await expect(project.getByRole("option", { name: "Example Side Project" })).toHaveCount(1);
   await expect(project.getByRole("option", { name: "Example My Work" })).toHaveCount(0);
 });
+
+test("a portfolio Asana won't open leaves the lists, adding and the private project working", async ({
+  page,
+  request,
+}) => {
+  await request.post(`${FAKE_ASANA_WORK}/__no_portfolio`);
+  await page.goto("/work-asana");
+  await expect(page.getByText("Portfolio not filled")).toBeVisible();
+  await expect(page.getByText("Everything assigned to you is also in")).toBeVisible();
+  expect(await myWork(request)).toEqual(["Example design review", "Example overdue report", "Example sensor check"]);
+  // The projects WORK_ASANA_PROJECTS names are still offered for new work.
+  await expect(page.getByLabel("Project").getByRole("option", { name: "Example Product" })).toHaveCount(1);
+});

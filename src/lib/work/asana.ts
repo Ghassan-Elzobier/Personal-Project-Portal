@@ -94,6 +94,8 @@ export type Gathered = {
   /** The portfolio, when one is set: how many projects went in. */
   portfolio: string | null;
   projectsAdded: number;
+  /** Why the portfolio could not be read or filled, when it could not; the private project is gathered regardless. */
+  portfolioError: string | null;
 };
 
 const FIELDS = [
@@ -216,6 +218,14 @@ async function myProject(workspace: string): Promise<{ gid: string; name: string
   return { gid, name: typeof p.name === "string" ? p.name : "your private project" };
 }
 
+const PORTFOLIO_FAILED = "Your portfolio could not be read. Check its gid and that your Asana plan has portfolios.";
+/** The status of a portfolio set up wrongly (portfolioProblem), whose own message says what to change. */
+const PORTFOLIO_PROBLEM = 409;
+
+/** Keeps a message that says what to do (a set-up problem, a busy or unreachable Asana); anything else is the general one. */
+const portfolioMessage = (e: unknown) =>
+  e instanceof WorkAsanaError && [PORTFOLIO_PROBLEM, 401, 429, 503].includes(e.status) ? e.message : PORTFOLIO_FAILED;
+
 /** The owner's portfolio, checked live to be in the work workspace and not public, with its projects. Null when unset. */
 async function myPortfolio(workspace: string): Promise<{ gid: string; name: string; projects: string[] } | null> {
   const gid = workAsanaPortfolioGid();
@@ -224,12 +234,23 @@ async function myPortfolio(workspace: string): Promise<{ gid: string; name: stri
     `/portfolios/${gid}?opt_fields=name,workspace.gid,public`,
   );
   const problem = portfolioProblem(p, workspace);
-  if (problem) throw new WorkAsanaError(problem, 403);
+  if (problem) throw new WorkAsanaError(problem, PORTFOLIO_PROBLEM);
   const items = await call<{ gid?: unknown; resource_type?: unknown }[]>(
     `/portfolios/${gid}/items?opt_fields=resource_type&limit=100`,
   );
   const projects = items.filter((i) => i.resource_type === "project" && isGid(i.gid)).map((i) => i.gid as string);
   return { gid, name: typeof p.name === "string" ? p.name : "your portfolio", projects };
+}
+
+/** The portfolio, or why it could not be read, so its failure never stops the rest. */
+async function portfolioOrError(
+  workspace: string,
+): Promise<{ portfolio: Awaited<ReturnType<typeof myPortfolio>>; error: string | null }> {
+  try {
+    return { portfolio: await myPortfolio(workspace), error: null };
+  } catch (e) {
+    return { portfolio: null, error: portfolioMessage(e) };
+  }
 }
 
 /**
@@ -239,7 +260,9 @@ async function myPortfolio(workspace: string): Promise<{ gid: string; name: stri
  * be in the work workspace where it is used.
  */
 async function allowedGids(workspace: string): Promise<string[]> {
-  const fromPortfolio = (await myPortfolio(workspace))?.projects ?? [];
+  // A portfolio that can't be read (a plan without portfolios, a wrong gid) only
+  // loses its projects here; gather reports the problem.
+  const fromPortfolio = (await portfolioOrError(workspace)).portfolio?.projects ?? [];
   const mine = workAsanaMyProjectGid();
   return [...new Set([...workAsanaProjectGids(), ...fromPortfolio])].filter((gid) => gid !== mine);
 }
@@ -388,8 +411,10 @@ export const asanaTracker: WorkTracker = {
 
   async gather(items) {
     const { workspace } = settings();
-    const [project, portfolio] = await Promise.all([myProject(workspace), myPortfolio(workspace)]);
-    if (!project && !portfolio) return null;
+    const [project, read] = await Promise.all([myProject(workspace), portfolioOrError(workspace)]);
+    const portfolio = read.portfolio;
+    let portfolioError = read.error;
+    if (!project && !portfolio && !portfolioError) return null;
     let added = 0;
     let left = 0;
     if (project) {
@@ -403,9 +428,13 @@ export const asanaTracker: WorkTracker = {
     }
     let projectsAdded = 0;
     if (portfolio) {
-      for (const gid of projectsMissingFrom(items, portfolio.projects, project?.gid ?? null).slice(0, GATHER_MAX)) {
-        await call(`/portfolios/${portfolio.gid}/addItem`, { method: "POST", body: { item: gid } });
-        projectsAdded++;
+      try {
+        for (const gid of projectsMissingFrom(items, portfolio.projects, project?.gid ?? null).slice(0, GATHER_MAX)) {
+          await call(`/portfolios/${portfolio.gid}/addItem`, { method: "POST", body: { item: gid } });
+          projectsAdded++;
+        }
+      } catch (e) {
+        portfolioError = portfolioMessage(e);
       }
     }
     return {
@@ -414,6 +443,7 @@ export const asanaTracker: WorkTracker = {
       left,
       portfolio: portfolio?.name ?? null,
       projectsAdded,
+      portfolioError,
     };
   },
 };
