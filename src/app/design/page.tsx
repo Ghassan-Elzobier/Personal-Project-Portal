@@ -186,6 +186,9 @@ export default async function DesignPage() {
           <button type="button" className="tap bg-white/5 ring-1 ring-white/10" aria-label="A 44 px tap target">
             +
           </button>
+          <button type="button" className="card-action">
+            Card action
+          </button>
         </div>
       </Section>
 

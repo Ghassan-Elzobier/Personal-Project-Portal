@@ -34,7 +34,7 @@ In `src/app/globals.css`, under `@theme` (colours, the font) and `@utility`
 | Text roles | `text-white` (headings), `bright`, `body`, `muted`, `faint` (as `text-`, `fill-`, `placeholder-`) |
 | Type | `text-heading`, `subtext`, `eyebrow`, `field-label`, Tailwind's scale plus `text-2xs` (11 px) and `text-3xs` (10 px) |
 | Containers | `card`, `card-special`, `card-link`, `card-life`, `dialog.sheet` |
-| Actions | `btn-primary`, `btn-ghost`, `btn-soft`, `btn-life`, `tap` (44 px target), `link` (in running text) |
+| Actions | `btn-primary`, `btn-ghost`, `btn-soft`, `btn-life`, `tap` (44 px target), `card-action` (a small grey link beside a card's title, 44 px tall), `link` (in running text) |
 | Forms | `field-input` |
 | Status | `Chip` in eight tones: `neutral`, `quiet`, `aqua`, `mint`, `sand`, `coral`, `lilac`, `ice` |
 

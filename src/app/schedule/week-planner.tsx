@@ -521,7 +521,7 @@ function Modal({ children, onClose }: { children: ReactNode; onClose: () => void
     >
       <div className="w-full max-w-md card p-6">
         <div className="mb-2 flex justify-end">
-          <button className="cursor-pointer text-sm text-muted hover:text-white" onClick={onClose} aria-label="Close">
+          <button className="card-action" onClick={onClose} aria-label="Close">
             Close
           </button>
         </div>

@@ -242,7 +242,7 @@ export function WeekView({
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               <ActionButton
                 action={() => planWeek(start)}
-                className="text-sm text-muted hover:text-white"
+                className="card-action"
                 confirm="Pick a fresh set of recipes for this week?"
                 done="Re-planned."
               >
@@ -251,7 +251,7 @@ export function WeekView({
               {!short && (
                 <ActionButton
                   action={() => planWeek(start, other)}
-                  className="text-sm text-muted hover:text-white"
+                  className="card-action"
                   confirm={`Plan this week again as a ${other} week?`}
                   done={`Planned a ${other} week.`}
                 >
