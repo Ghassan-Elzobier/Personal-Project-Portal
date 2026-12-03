@@ -9,9 +9,16 @@ import * as ops from "@/lib/work/operations";
 
 const outcome = (r: ops.Result<unknown>) => (r.error !== undefined ? { error: r.error } : {});
 
-export async function addWork(name: string, kind: string, dueOn: string, projectGid: string) {
+export async function addWork(
+  name: string,
+  kind: string,
+  dueOn: string,
+  projectGid: string,
+  startOn = "",
+  sectionGid = "",
+) {
   await requireOwner();
-  return outcome(await ops.addWork({ name, kind, dueOn, projectGid }));
+  return outcome(await ops.addWork({ name, kind, dueOn, projectGid, startOn, sectionGid }));
 }
 
 export async function setDone(gid: string, completed: boolean) {
@@ -22,6 +29,16 @@ export async function setDone(gid: string, completed: boolean) {
 export async function setDue(gid: string, dueOn: string) {
   await requireOwner();
   return outcome(await ops.updateWork(gid, { dueOn }));
+}
+
+export async function setStart(gid: string, startOn: string) {
+  await requireOwner();
+  return outcome(await ops.updateWork(gid, { startOn }));
+}
+
+export async function moveToSection(gid: string, sectionGid: string) {
+  await requireOwner();
+  return outcome(await ops.updateWork(gid, { sectionGid }));
 }
 
 export async function rename(gid: string, name: string) {

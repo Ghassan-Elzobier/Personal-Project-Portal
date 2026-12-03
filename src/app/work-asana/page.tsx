@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { requireOwner } from "@/lib/auth/access";
 import { loadWork } from "@/lib/work/operations";
-import { groupWork, type WorkItem } from "@/lib/work/work";
-import { Chip, DueDate, Empty, ErrorNote, PageHeader, SectionTitle } from "@/components/ui";
+import { groupByPlace, groupWork, type WorkItem, type WorkProject } from "@/lib/work/work";
+import { Chip, DueDate, Empty, ErrorNote, PageHeader, SectionTitle, ToggleChip } from "@/components/ui";
+import { shortDate } from "@/lib/dates/week";
 import { AddWork, ItemControls } from "./parts";
+import { WorkTimeline } from "./timeline";
 
 export const metadata: Metadata = { title: "Work Asana" };
 export const dynamic = "force-dynamic";
@@ -11,11 +13,27 @@ export const dynamic = "force-dynamic";
 // The owner's own tasks and milestones in their job's Asana, read live on every
 // visit and changed there. Nothing is stored in the portal. For the owner alone:
 // none of it becomes a study task, so mentors never see it. Claude reads and
-// changes it too (list_work_tasks).
+// changes it too (list_work_tasks). Three views, kept in the address so links and
+// Back work: by due day (the default), by project and section, and a timeline
+// that also shows colleagues' milestones in the allowed projects, read only.
 
-export default async function WorkAsanaPage() {
+const VIEWS = [
+  { key: "list", label: "By due day" },
+  { key: "projects", label: "By project" },
+  { key: "timeline", label: "Timeline" },
+] as const;
+type View = (typeof VIEWS)[number]["key"];
+
+const viewHref = (view: View) => (view === "list" ? "/work-asana" : `/work-asana?view=${view}`);
+
+export default async function WorkAsanaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; from?: string }>;
+}) {
   await requireOwner();
-  const loaded = await loadWork();
+  const [{ view: asked, from }, loaded] = await Promise.all([searchParams, loadWork()]);
+  const view: View = VIEWS.some((v) => v.key === asked) ? (asked as View) : "list";
   const header = (
     <PageHeader eyebrow="Work" title="Work Asana">
       Your open tasks and milestones from your job&apos;s Asana, read live. Changes here go straight to Asana. Only work
@@ -43,7 +61,44 @@ export default async function WorkAsanaPage() {
     );
   }
 
-  const { items, projects, today } = loaded.data;
+  const { items, milestones, projects, today } = loaded.data;
+  const switcher = (
+    <nav aria-label="Views" className="flex flex-wrap gap-2">
+      {VIEWS.map((v) => (
+        <ToggleChip key={v.key} href={viewHref(v.key)} active={v.key === view}>
+          {v.label}
+        </ToggleChip>
+      ))}
+    </nav>
+  );
+
+  return (
+    <div className={`mx-auto space-y-10 ${view === "timeline" ? "max-w-6xl" : "max-w-3xl"}`}>
+      <div className="space-y-4">
+        {header}
+        {switcher}
+      </div>
+      {view === "timeline" ? (
+        <WorkTimeline items={[...items, ...milestones]} today={today} from={from} />
+      ) : view === "projects" ? (
+        <ByProject items={items} projects={projects} today={today} />
+      ) : (
+        <ByDue items={items} projects={projects} today={today} />
+      )}
+
+      {view !== "timeline" && (
+        <section aria-label="Add to Asana">
+          <SectionTitle>Add to Asana</SectionTitle>
+          <AddWork key={projects.map((p) => p.gid).join(",")} projects={projects} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+type ViewProps = { items: WorkItem[]; projects: WorkProject[]; today: string };
+
+function ByDue({ items, projects, today }: ViewProps) {
   const g = groupWork(items, today);
   const sections: { title: string; items: WorkItem[]; empty?: string }[] = [
     { title: "Milestones", items: g.milestones, empty: "No open milestones assigned to you." },
@@ -52,36 +107,48 @@ export default async function WorkAsanaPage() {
     { title: "Later", items: g.later },
     { title: "No due day", items: g.undated },
   ];
-
-  return (
-    <div className="mx-auto max-w-3xl space-y-10">
-      {header}
-      {sections
-        .filter((s) => s.items.length > 0 || s.empty)
-        .map((s) => (
-          <section key={s.title} aria-label={s.title}>
-            <SectionTitle>{s.title}</SectionTitle>
-            {s.items.length === 0 ? (
-              <Empty>{s.empty}</Empty>
-            ) : (
-              <ul className="space-y-3">
-                {s.items.map((item) => (
-                  <Row key={item.gid} item={item} today={today} />
-                ))}
-              </ul>
-            )}
-          </section>
-        ))}
-
-      <section aria-label="Add to Asana">
-        <SectionTitle>Add to Asana</SectionTitle>
-        <AddWork key={projects.map((p) => p.gid).join(",")} projects={projects} />
+  return sections
+    .filter((s) => s.items.length > 0 || s.empty)
+    .map((s) => (
+      <section key={s.title} aria-label={s.title}>
+        <SectionTitle>{s.title}</SectionTitle>
+        {s.items.length === 0 ? (
+          <Empty>{s.empty}</Empty>
+        ) : (
+          <ul className="space-y-3">
+            {s.items.map((item) => (
+              <Row key={item.gid} item={item} today={today} projects={projects} />
+            ))}
+          </ul>
+        )}
       </section>
-    </div>
-  );
+    ));
 }
 
-function Row({ item, today }: { item: WorkItem; today: string }) {
+function ByProject({ items, projects, today }: ViewProps) {
+  const groups = groupByPlace(items);
+  if (groups.length === 0) return <Empty>Nothing open is assigned to you. Add something below.</Empty>;
+  return groups.map((g) => {
+    const title = g.section ? `${g.project} · ${g.section}` : g.project;
+    return (
+      <section key={g.key} aria-label={title}>
+        <SectionTitle>
+          <span className="wrap-break-word">
+            {g.project}
+            {g.section && <span className="font-normal text-muted"> · {g.section}</span>}
+          </span>
+        </SectionTitle>
+        <ul className="space-y-3">
+          {g.items.map((item) => (
+            <Row key={item.gid} item={item} today={today} projects={projects} />
+          ))}
+        </ul>
+      </section>
+    );
+  });
+}
+
+function Row({ item, today, projects }: { item: WorkItem; today: string; projects: WorkProject[] }) {
   return (
     <li className="space-y-3 card">
       <div className="space-y-1">
@@ -96,15 +163,20 @@ function Row({ item, today }: { item: WorkItem; today: string }) {
         </h3>
         <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
           {item.kind === "milestone" && <Chip tone="lilac">Milestone</Chip>}
-          {item.projects.map((p) => (
-            <span key={p} className="wrap-break-word">
-              {p}
+          {item.places.map((p) => (
+            <span key={p.projectGid} className="wrap-break-word">
+              {p.section ? `${p.project} · ${p.section}` : p.project}
             </span>
           ))}
+          {item.startOn && <span>From {shortDate(item.startOn)}</span>}
           <DueDate dueOn={item.dueOn} today={today} />
         </p>
       </div>
-      <ItemControls key={`${item.gid}:${item.name}:${item.dueOn}`} item={item} />
+      <ItemControls
+        key={`${item.gid}:${item.name}:${item.startOn}:${item.dueOn}:${item.places.map((p) => p.sectionGid).join(",")}`}
+        item={item}
+        projects={projects}
+      />
     </li>
   );
 }

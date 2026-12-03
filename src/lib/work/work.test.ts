@@ -10,6 +10,7 @@ import {
   type AsanaWorkTask,
   type WorkItem,
 } from "./work.ts";
+import { datesProblem, groupByPlace, position, projectMilestone, timeline } from "./work.ts";
 
 const ME = "111";
 const WORKSPACE = "900";
@@ -23,7 +24,7 @@ const raw = (over: Partial<AsanaWorkTask> = {}): AsanaWorkTask => ({
   permalink_url: "https://app.asana.com/0/0/501",
   assignee: { gid: ME },
   workspace: { gid: WORKSPACE },
-  memberships: [{ project: { name: "Example project" } }],
+  memberships: [{ project: { gid: "601", name: "Example project" } }],
   ...over,
 });
 
@@ -31,10 +32,13 @@ const item = (over: Partial<WorkItem>): WorkItem => ({
   gid: "1",
   name: "Example",
   kind: "task",
+  startOn: null,
   dueOn: null,
   completed: false,
   projects: [],
+  places: [],
   url: null,
+  mine: true,
   ...over,
 });
 
@@ -51,10 +55,13 @@ test("an Asana task becomes a work item, and someone else's becomes nothing", ()
     gid: "501",
     name: "Example task",
     kind: "task",
+    startOn: null,
     dueOn: "2026-11-18",
     completed: false,
     projects: ["Example project"],
+    places: [{ projectGid: "601", project: "Example project", sectionGid: null, section: null }],
     url: "https://app.asana.com/0/0/501",
+    mine: true,
   });
   assert.equal(fromAsana(raw({ assignee: { gid: "222" } }), ME, WORKSPACE), null);
   assert.equal(fromAsana(raw({ gid: "not-a-gid" }), ME, WORKSPACE), null);
@@ -67,7 +74,7 @@ test("a milestone is marked as one; odd dates, links and repeated projects are c
       resource_subtype: "milestone",
       due_on: "2026-02-30",
       permalink_url: "javascript:alert(1)",
-      memberships: [{ project: { name: "A" } }, { project: { name: "A" } }, { project: null }],
+      memberships: [{ project: { gid: "1", name: "A" } }, { project: { gid: "1", name: "A" } }, { project: null }],
     }),
     ME,
     WORKSPACE,
@@ -131,4 +138,112 @@ test("notes are trimmed, empty means none, and too long is refused", () => {
   assert.equal(cleanNotes(undefined), null);
   assert.equal(cleanNotes(5), undefined);
   assert.equal(cleanNotes("x".repeat(5000)), undefined);
+});
+
+test("a start day comes through only with a due day on or after it, and each project keeps its section", () => {
+  const t = fromAsana(
+    raw({
+      start_on: "2026-11-10",
+      memberships: [
+        { project: { gid: "601", name: "Example project" }, section: { gid: "701", name: "Doing" } },
+        { project: { gid: "602", name: "Example other" }, section: null },
+      ],
+    }),
+    ME,
+    WORKSPACE,
+  );
+  assert.equal(t?.startOn, "2026-11-10");
+  assert.deepEqual(t?.places, [
+    { projectGid: "601", project: "Example project", sectionGid: "701", section: "Doing" },
+    { projectGid: "602", project: "Example other", sectionGid: null, section: null },
+  ]);
+  assert.equal(fromAsana(raw({ start_on: "2026-11-20" }), ME, WORKSPACE)?.startOn, null);
+  assert.equal(fromAsana(raw({ start_on: "2026-11-10", due_on: null }), ME, WORKSPACE)?.startOn, null);
+});
+
+test("a colleague's milestone is read only; their tasks, the owner's own and other workspaces are not", () => {
+  const theirs = projectMilestone(raw({ resource_subtype: "milestone", assignee: { gid: "222" } }), ME, WORKSPACE);
+  assert.equal(theirs?.mine, false);
+  assert.equal(projectMilestone(raw({ resource_subtype: "milestone", assignee: null }), ME, WORKSPACE)?.mine, false);
+  assert.equal(projectMilestone(raw({ assignee: { gid: "222" } }), ME, WORKSPACE), null);
+  assert.equal(projectMilestone(raw({ resource_subtype: "milestone" }), ME, WORKSPACE), null);
+  assert.equal(
+    projectMilestone(
+      raw({ resource_subtype: "milestone", assignee: { gid: "222" }, workspace: { gid: "1" } }),
+      ME,
+      WORKSPACE,
+    ),
+    null,
+  );
+  // A colleague's milestone never lands in the owner's own lists.
+  assert.deepEqual(groupWork([theirs!], "2026-11-18").milestones, []);
+  assert.deepEqual(groupByPlace([theirs!]), []);
+});
+
+test("start and due days must fit together", () => {
+  assert.equal(datesProblem(null, null), null);
+  assert.equal(datesProblem(null, "2026-11-18"), null);
+  assert.equal(datesProblem("2026-11-18", "2026-11-18"), null);
+  assert.match(datesProblem("2026-11-18", null) ?? "", /needs a due day/);
+  assert.match(datesProblem("2026-11-19", "2026-11-18") ?? "", /on or before/);
+});
+
+test("work groups by project then section, earliest first, with no project last", () => {
+  const place = (projectGid: string, project: string, sectionGid: string | null, section: string | null) => ({
+    projectGid,
+    project,
+    sectionGid,
+    section,
+  });
+  const groups = groupByPlace([
+    item({ gid: "1", name: "Loose", dueOn: "2026-11-17" }),
+    item({ gid: "2", name: "B later", dueOn: "2026-12-01", places: [place("2", "Beta", "21", "Next")] }),
+    item({ gid: "3", name: "B soon", dueOn: "2026-11-19", places: [place("2", "Beta", "20", "Now")] }),
+    item({ gid: "4", name: "A", dueOn: "2026-11-30", places: [place("1", "Alpha", null, null)] }),
+    item({ gid: "5", name: "Done", completed: true, places: [place("1", "Alpha", null, null)] }),
+  ]);
+  assert.deepEqual(
+    groups.map((g) => [g.project, g.section, g.items.map((i) => i.name)]),
+    [
+      ["Alpha", null, ["A"]],
+      ["Beta", "Now", ["B soon"]],
+      ["Beta", "Next", ["B later"]],
+      ["No project", null, ["Loose"]],
+    ],
+  );
+});
+
+test("the timeline starts on the Monday two weeks back, reaches the last due day, and lanes by project", () => {
+  const place = { projectGid: "1", project: "Alpha", sectionGid: null, section: null };
+  const t = timeline(
+    [
+      item({ gid: "1", name: "Bar", startOn: "2026-11-16", dueOn: "2026-11-27", places: [place] }),
+      item({ gid: "2", name: "Their milestone", kind: "milestone", dueOn: "2027-02-01", places: [place], mine: false }),
+      item({ gid: "3", name: "Loose", dueOn: "2026-11-20" }),
+      item({ gid: "4", name: "Undated" }),
+      item({ gid: "5", name: "Long ago", dueOn: "2026-01-01" }),
+    ],
+    "2026-11-18",
+  );
+  assert.equal(t.start, "2026-11-02");
+  assert.equal(t.weeks, 14);
+  assert.equal(t.end, "2027-02-07");
+  assert.deepEqual(
+    t.lanes.map((l) => [l.title, l.rows.map((r) => `${r.item.name} ${r.from}..${r.to}`)]),
+    [
+      ["Alpha", ["Bar 2026-11-16..2026-11-27", "Their milestone 2027-02-01..2027-02-01"]],
+      ["No project", ["Loose 2026-11-20..2026-11-20"]],
+    ],
+  );
+  assert.equal(t.undated, 1);
+  assert.equal(position(t, t.start), 0);
+  assert.equal(position(t, "2026-11-09"), (7 / 98) * 100);
+});
+
+test("the timeline is at least eight weeks and at most twenty-six, from a chosen Monday", () => {
+  assert.equal(timeline([], "2026-11-18").weeks, 8);
+  const far = timeline([item({ dueOn: "2028-01-01" })], "2026-11-18");
+  assert.equal(far.weeks, 26);
+  assert.equal(timeline([], "2026-11-18", "2026-12-10").start, "2026-12-07");
+  assert.equal(timeline([], "2026-11-18", "nonsense").start, "2026-11-02");
 });
