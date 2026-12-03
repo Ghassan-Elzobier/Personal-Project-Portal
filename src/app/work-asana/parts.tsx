@@ -5,7 +5,7 @@ import { ActionButton } from "@/app/life/kit";
 import { toast } from "@/components/toaster";
 import { Fold } from "@/components/ui";
 import { NAME_MAX, type WorkItem, type WorkProject } from "@/lib/work/work";
-import { addWork, moveToSection, rename, setDone, setDue, setStart } from "./actions";
+import { addWork, gatherNow, moveToSection, rename, setDone, setDue, setStart } from "./actions";
 
 // The Work Asana page's controls: the form that adds a task or milestone, and each
 // item's buttons. Everything else on the page is drawn on the server from a live
@@ -231,5 +231,14 @@ export function ItemControls({ item, projects }: { item: WorkItem; projects: Wor
         </form>
       </Fold>
     </div>
+  );
+}
+
+/** Gathers the owner's open work into their private project now, rather than at the next scheduled run. */
+export function GatherButton() {
+  return (
+    <ActionButton action={() => gatherNow()} done="Your work is gathered.">
+      Sync now
+    </ActionButton>
   );
 }

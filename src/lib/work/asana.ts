@@ -1,10 +1,21 @@
 import "server-only";
-import { workAsanaBase, workAsanaProjectGids, workAsanaToken, workAsanaWorkspaceGid } from "../config/env";
+import {
+  workAsanaBase,
+  workAsanaMyProjectGid,
+  workAsanaPortfolioGid,
+  workAsanaProjectGids,
+  workAsanaToken,
+  workAsanaWorkspaceGid,
+} from "../config/env";
 import {
   datesProblem,
   fromAsana,
   isGid,
   isMine,
+  missingFrom,
+  portfolioProblem,
+  privateProjectProblem,
+  projectsMissingFrom,
   projectMilestone,
   type AsanaWorkTask,
   type WorkItem,
@@ -25,7 +36,11 @@ import {
 // (./work.ts, isMine). New tasks are assigned to the owner, and go only into the
 // projects WORK_ASANA_PROJECTS names, or their sections. The one wider read, which
 // the owner chose: colleagues' milestones in those same projects, for the
-// timeline, never changed.
+// timeline, never changed. And one wider write, also the owner's choice: their own
+// open work is added to their private project (WORK_ASANA_MY_PROJECT) as well, the
+// same task in both places, never copied and never taken out; and every project
+// they have open work in is added to their portfolio (WORK_ASANA_PORTFOLIO), whose
+// projects then count as allowed too. Both only ever add.
 
 export class WorkAsanaError extends Error {
   readonly status: number;
@@ -64,6 +79,21 @@ export type WorkTracker = {
   projects(): Promise<WorkProject[]>;
   add(input: NewWork): Promise<WorkItem>;
   update(gid: string, change: WorkChange): Promise<WorkItem>;
+  /**
+   * Adds the owner's open work that isn't in their private project yet to it, from
+   * a fresh listMine. Null when no private project is set.
+   */
+  gather(items: WorkItem[]): Promise<Gathered | null>;
+};
+
+export type Gathered = {
+  /** The private project, when one is set: how many tasks went in, and how many wait for the next run. */
+  project: string | null;
+  added: number;
+  left: number;
+  /** The portfolio, when one is set: how many projects went in. */
+  portfolio: string | null;
+  projectsAdded: number;
 };
 
 const FIELDS = [
@@ -174,10 +204,53 @@ async function openTasks(filter: Record<string, string>): Promise<AsanaWorkTask[
 
 const NOT_ALLOWED = "New work can only go into the projects set up for the portal.";
 
+/** The owner's private project, checked live to be in the work workspace and private. Null when unset. */
+async function myProject(workspace: string): Promise<{ gid: string; name: string } | null> {
+  const gid = workAsanaMyProjectGid();
+  if (!gid) return null;
+  const p = await call<{ gid?: unknown; name?: unknown; workspace?: { gid?: unknown }; privacy_setting?: unknown }>(
+    `/projects/${gid}?opt_fields=name,workspace.gid,privacy_setting`,
+  );
+  const problem = privateProjectProblem(p, workspace);
+  if (problem) throw new WorkAsanaError(problem, 403);
+  return { gid, name: typeof p.name === "string" ? p.name : "your private project" };
+}
+
+/** The owner's portfolio, checked live to be in the work workspace and not public, with its projects. Null when unset. */
+async function myPortfolio(workspace: string): Promise<{ gid: string; name: string; projects: string[] } | null> {
+  const gid = workAsanaPortfolioGid();
+  if (!gid) return null;
+  const p = await call<{ name?: unknown; workspace?: { gid?: unknown }; public?: unknown }>(
+    `/portfolios/${gid}?opt_fields=name,workspace.gid,public`,
+  );
+  const problem = portfolioProblem(p, workspace);
+  if (problem) throw new WorkAsanaError(problem, 403);
+  const items = await call<{ gid?: unknown; resource_type?: unknown }[]>(
+    `/portfolios/${gid}/items?opt_fields=resource_type&limit=100`,
+  );
+  const projects = items.filter((i) => i.resource_type === "project" && isGid(i.gid)).map((i) => i.gid as string);
+  return { gid, name: typeof p.name === "string" ? p.name : "your portfolio", projects };
+}
+
+/**
+ * The projects the portal may add work to and read team milestones from: those
+ * WORK_ASANA_PROJECTS names, then the portfolio's, leaving out the private project
+ * (it is the gathering place, not a team project). Each is still checked live to
+ * be in the work workspace where it is used.
+ */
+async function allowedGids(workspace: string): Promise<string[]> {
+  const fromPortfolio = (await myPortfolio(workspace))?.projects ?? [];
+  const mine = workAsanaMyProjectGid();
+  return [...new Set([...workAsanaProjectGids(), ...fromPortfolio])].filter((gid) => gid !== mine);
+}
+
+/** At most this many tasks are added in one run, so a first run stays within a request; the next run adds the rest. */
+const GATHER_MAX = 40;
+
 /** An allowed project, checked live to be in the work workspace; refuses anything else. */
 async function allowedProject(gid: string, workspace: string): Promise<{ gid: string; name: string }> {
   // Checked live too, so a gid set for the wrong workspace never takes work there.
-  if (!workAsanaProjectGids().includes(gid)) throw new WorkAsanaError(NOT_ALLOWED, 403);
+  if (!(await allowedGids(workspace)).includes(gid)) throw new WorkAsanaError(NOT_ALLOWED, 403);
   const p = await call<{ gid?: unknown; name?: unknown; workspace?: { gid?: unknown } }>(
     `/projects/${gid}?opt_fields=name,workspace.gid`,
   );
@@ -208,7 +281,7 @@ export const asanaTracker: WorkTracker = {
     const { workspace } = settings();
     const owner = await me();
     const found = new Map<string, WorkItem>();
-    for (const gid of workAsanaProjectGids()) {
+    for (const gid of await allowedGids(workspace)) {
       try {
         await allowedProject(gid, workspace);
       } catch {
@@ -224,7 +297,7 @@ export const asanaTracker: WorkTracker = {
 
   async projects() {
     const { workspace } = settings();
-    const allowed = workAsanaProjectGids();
+    const allowed = await allowedGids(workspace);
     const found = await Promise.all(
       allowed.map(async (gid) => {
         const p = await call<{ gid?: unknown; name?: unknown; workspace?: { gid?: unknown } }>(
@@ -255,12 +328,22 @@ export const asanaTracker: WorkTracker = {
     const problem = datesProblem(input.startOn, input.dueOn);
     if (problem) throw new WorkAsanaError(problem, 400);
     const owner = await me();
+    // New work goes into the owner's private project too, when one is set.
+    const mineGid = (await myProject(workspace))?.gid;
+    const others = mineGid && mineGid !== input.projectGid ? [mineGid] : [];
     const place =
       input.projectGid === null
-        ? {}
+        ? others.length
+          ? { projects: others }
+          : {}
         : input.sectionGid === null
-          ? { projects: [input.projectGid] }
-          : { memberships: [{ project: input.projectGid, section: input.sectionGid }] };
+          ? { projects: [input.projectGid, ...others] }
+          : {
+              memberships: [
+                { project: input.projectGid, section: input.sectionGid },
+                ...others.map((project) => ({ project })),
+              ],
+            };
     const task = await call<AsanaWorkTask>(`/tasks?opt_fields=${FIELDS}`, {
       method: "POST",
       body: {
@@ -301,5 +384,36 @@ export const asanaTracker: WorkTracker = {
     if (Object.keys(body).length === 0) return shaped(await mine(gid, owner, workspace), owner, workspace);
     const task = await call<AsanaWorkTask>(`/tasks/${gid}?opt_fields=${FIELDS}`, { method: "PUT", body });
     return shaped(task, owner, workspace);
+  },
+
+  async gather(items) {
+    const { workspace } = settings();
+    const [project, portfolio] = await Promise.all([myProject(workspace), myPortfolio(workspace)]);
+    if (!project && !portfolio) return null;
+    let added = 0;
+    let left = 0;
+    if (project) {
+      const missing = missingFrom(items, project.gid);
+      const now = missing.slice(0, GATHER_MAX);
+      for (const item of now) {
+        await call(`/tasks/${item.gid}/addProject`, { method: "POST", body: { project: project.gid } });
+      }
+      added = now.length;
+      left = missing.length - now.length;
+    }
+    let projectsAdded = 0;
+    if (portfolio) {
+      for (const gid of projectsMissingFrom(items, portfolio.projects, project?.gid ?? null).slice(0, GATHER_MAX)) {
+        await call(`/portfolios/${portfolio.gid}/addItem`, { method: "POST", body: { item: gid } });
+        projectsAdded++;
+      }
+    }
+    return {
+      project: project?.name ?? null,
+      added,
+      left,
+      portfolio: portfolio?.name ?? null,
+      projectsAdded,
+    };
   },
 };

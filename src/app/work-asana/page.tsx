@@ -4,7 +4,7 @@ import { loadWork } from "@/lib/work/operations";
 import { groupByPlace, groupWork, type WorkItem, type WorkProject } from "@/lib/work/work";
 import { Chip, DueDate, Empty, ErrorNote, PageHeader, SectionTitle, ToggleChip } from "@/components/ui";
 import { shortDate } from "@/lib/dates/week";
-import { AddWork, ItemControls } from "./parts";
+import { AddWork, GatherButton, ItemControls } from "./parts";
 import { WorkTimeline } from "./timeline";
 
 export const metadata: Metadata = { title: "Work Asana" };
@@ -61,7 +61,7 @@ export default async function WorkAsanaPage({
     );
   }
 
-  const { items, milestones, projects, today } = loaded.data;
+  const { items, milestones, projects, today, gathered } = loaded.data;
   const switcher = (
     <nav aria-label="Views" className="flex flex-wrap gap-2">
       {VIEWS.map((v) => (
@@ -77,6 +77,25 @@ export default async function WorkAsanaPage({
       <div className="space-y-4">
         {header}
         {switcher}
+        {gathered && "error" in gathered && <ErrorNote title="Not gathered" message={gathered.error} />}
+        {gathered && !("error" in gathered) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
+            <div className="space-y-1">
+              {gathered.project && (
+                <p>
+                  Everything assigned to you is also in <span className="text-body">{gathered.project}</span>
+                  {gathered.left > 0 ? `, with ${gathered.left} more to add on the next sync.` : "."}
+                </p>
+              )}
+              {gathered.portfolio && (
+                <p>
+                  Every project you have work in is in <span className="text-body">{gathered.portfolio}</span>.
+                </p>
+              )}
+            </div>
+            <GatherButton />
+          </div>
+        )}
       </div>
       {view === "timeline" ? (
         <WorkTimeline items={[...items, ...milestones]} today={today} from={from} />

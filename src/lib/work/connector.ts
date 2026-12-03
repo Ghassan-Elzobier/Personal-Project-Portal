@@ -9,7 +9,7 @@ import { groupByPlace, groupWork, NAME_MAX, NOTES_MAX, type WorkItem } from "./w
 // of it becomes a study task, so mentors never see it.
 
 export const WORK_INSTRUCTIONS =
-  "The owner's job has its own Asana, separate from study: list_work_tasks reads their open tasks and milestones there, live, by due day and by project and section, plus colleagues' milestones in the allowed projects (read only, for planning around); add_work_task and update_work_task change the owner's own work in Asana, including start days for the timeline and sections. Only work assigned to the owner is ever changed. Job work never goes on study tasks (create_task), which mentors see.";
+  "The owner's job has its own Asana, separate from study: list_work_tasks reads their open tasks and milestones there, live, by due day and by project and section, plus colleagues' milestones in the allowed projects (read only, for planning around); add_work_task and update_work_task change the owner's own work in Asana, including start days for the timeline and sections. When the owner has set a private project, every open task and milestone assigned to them is also added to it (never copied, never removed), and new work goes into it too. When the owner has set a portfolio, every project they have open work in is added to it, and its projects count as allowed. Only work assigned to the owner is ever changed. Job work never goes on study tasks (create_task), which mentors see.";
 
 const DAY = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" };
 
@@ -63,6 +63,7 @@ export const WORK_TOOLS: Tool[] = [
           section: p.section,
           gids: p.items.map((i) => i.gid),
         })),
+        gathered_into_private_project: loaded.data.gathered,
         team_milestones: loaded.data.milestones.filter((m) => !m.completed).map(forClaude),
         projects: loaded.data.projects.map((p) => ({
           project_gid: p.gid,

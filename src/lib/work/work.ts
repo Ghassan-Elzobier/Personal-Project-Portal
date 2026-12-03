@@ -243,3 +243,50 @@ export function timeline(items: WorkItem[], today: string, from?: string): Timel
 export function position(t: Pick<Timeline, "start" | "weeks">, day: string): number {
   return ((dayNumber(day) - dayNumber(t.start)) / (t.weeks * 7)) * 100;
 }
+
+/** The owner's open work that isn't in their private project yet, to add to it. */
+export function missingFrom(items: WorkItem[], projectGid: string): WorkItem[] {
+  return items.filter((i) => i.mine && !i.completed && !i.places.some((p) => p.projectGid === projectGid));
+}
+
+/**
+ * Why a project can't be the owner's private one, or null when it can: it must be
+ * in the work workspace and private, so gathering never shows anyone else the
+ * owner's list.
+ */
+export function privateProjectProblem(
+  project: { workspace?: { gid?: unknown } | null; privacy_setting?: unknown },
+  workspace: string,
+): string | null {
+  if (project.workspace?.gid !== workspace) return "Your private project is not in your work Asana. Check its gid.";
+  if (project.privacy_setting !== "private")
+    return "Your private project is shared. Make it private to you in Asana, and the portal gathers your work into it.";
+  return null;
+}
+
+/**
+ * The projects the owner has open work in that their portfolio doesn't hold yet,
+ * to add to it, leaving out their private project (they keep that one where they
+ * put it). In the order the work lists them.
+ */
+export function projectsMissingFrom(items: WorkItem[], inPortfolio: string[], skip: string | null): string[] {
+  const missing: string[] = [];
+  for (const item of items) {
+    if (!item.mine || item.completed) continue;
+    for (const p of item.places)
+      if (p.projectGid !== skip && !inPortfolio.includes(p.projectGid) && !missing.includes(p.projectGid))
+        missing.push(p.projectGid);
+  }
+  return missing;
+}
+
+/** Why a portfolio can't be the owner's, or null when it can: in the work workspace, and not public. */
+export function portfolioProblem(
+  portfolio: { workspace?: { gid?: unknown } | null; public?: unknown },
+  workspace: string,
+): string | null {
+  if (portfolio.workspace?.gid !== workspace) return "Your portfolio is not in your work Asana. Check its gid.";
+  if (portfolio.public === true)
+    return "Your portfolio is public. Make it private in Asana, and the portal fills it with your projects.";
+  return null;
+}
