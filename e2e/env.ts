@@ -10,6 +10,9 @@ export const FAKE_LUNCHFLOW = "http://localhost:3199";
 /** The made-up Claude API (e2e/fake-claude.mjs); scripts/e2e-env.sh points the app at it. */
 export const FAKE_CLAUDE = "http://localhost:3198";
 
+/** The made-up work Asana (e2e/fake-asana-work.mjs); scripts/e2e-env.sh points the app at it. */
+export const FAKE_ASANA_WORK = "http://localhost:3197";
+
 /** The made-up owner from supabase/seed.sql. */
 export const OWNER_EMAIL = "owner@example.test";
 
@@ -38,6 +41,7 @@ export const OWNER_PAGES: { path: string; heading: RegExp }[] = [
   { path: "/progress", heading: /Progress/i },
   { path: "/people", heading: /People/i },
   { path: "/clients", heading: /Clients/i },
+  { path: "/work-asana", heading: /Work Asana/i },
   { path: "/claude", heading: /Claude/i },
   { path: "/design", heading: /Design/i },
   { path: "/errors", heading: /Errors/i },
