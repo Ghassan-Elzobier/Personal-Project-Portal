@@ -2,6 +2,10 @@
 # and accessibility ratchets only tighten, and changing an existing test or
 # screenshot needs the owner's "approved-test-change" label. Its own workflow,
 # so adding that label re-runs only this.
+#
+# No concurrency group: a pull request opened with labels (Dependabot adds two)
+# starts several runs at once, and cancelling all but one left "cancelled" Guard
+# checks on the pull request beside the one that passed. Each run takes seconds.
 name: Guard
 
 on:
@@ -10,10 +14,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: guard-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   guard:
