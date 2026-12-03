@@ -10,6 +10,35 @@
 export type Role = "owner" | "mentor";
 export type Space = "work" | "life" | "shared";
 
+/**
+ * The heading a tool sits under in a long More menu, in the order the menu shows
+ * them: planning first, since it is used most, and the portal's own tools last.
+ */
+export const SECTIONS = [
+  { key: "plan", title: "Plan" },
+  { key: "study", title: "Study" },
+  { key: "work", title: "Work" },
+  { key: "food", title: "Food" },
+  { key: "you", title: "You" },
+  { key: "portal", title: "Portal" },
+] as const;
+export type Section = (typeof SECTIONS)[number]["key"];
+
+/** A More menu longer than this shows its links under section headings. */
+export const MENU_HEADINGS_OVER = 8;
+
+/**
+ * A menu's links under their headings, in the sections' order and the links' own
+ * order within each. A short menu, or one whose links have no sections, stays one
+ * untitled group.
+ */
+export function menuSections<L extends { section?: Section }>(links: readonly L[]): { title?: string; links: L[] }[] {
+  if (links.length <= MENU_HEADINGS_OVER || links.some((l) => !l.section)) return [{ links: [...links] }];
+  return SECTIONS.map((s) => ({ title: s.title, links: links.filter((l) => l.section === s.key) })).filter(
+    (g) => g.links.length > 0,
+  );
+}
+
 export type Tool = {
   key:
     | "today"
@@ -48,6 +77,8 @@ export type Tool = {
   space: Space;
   /** Primary tools stay in view. The rest sit under More. */
   group: "primary" | "more";
+  /** The heading it sits under in a long More menu. */
+  section: Section;
   /** Shown to a mentor only when the owner shares this with them. */
   share?: string;
   /** The read-only version of an owner page, labelled so the owner can tell them apart. */
@@ -63,6 +94,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "shared",
     group: "primary",
+    section: "plan",
   },
   {
     key: "schedule",
@@ -72,6 +104,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "shared",
     group: "primary",
+    section: "plan",
   },
   {
     key: "study",
@@ -81,6 +114,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "primary",
+    section: "study",
   },
   {
     key: "jobs",
@@ -90,6 +124,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "primary",
+    section: "work",
   },
   {
     key: "tasks",
@@ -99,6 +134,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "primary",
+    section: "plan",
   },
   {
     key: "lab",
@@ -108,6 +144,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "more",
+    section: "study",
   },
   {
     key: "library",
@@ -117,6 +154,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "more",
+    section: "study",
   },
   {
     key: "learn",
@@ -126,6 +164,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "more",
+    section: "study",
   },
   {
     key: "log",
@@ -135,6 +174,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "more",
+    section: "plan",
   },
   {
     key: "week",
@@ -144,6 +184,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "more",
+    section: "plan",
   },
   {
     key: "roadmap",
@@ -153,6 +194,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner", "mentor"],
     space: "work",
     group: "more",
+    section: "study",
     mentorView: true,
   },
   {
@@ -163,6 +205,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner", "mentor"],
     space: "work",
     group: "more",
+    section: "work",
     share: "job-hunt",
     mentorView: true,
   },
@@ -174,6 +217,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner", "mentor"],
     space: "work",
     group: "more",
+    section: "plan",
   },
   {
     key: "progress",
@@ -183,6 +227,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner", "mentor"],
     space: "work",
     group: "more",
+    section: "work",
   },
   {
     key: "people",
@@ -192,6 +237,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "more",
+    section: "work",
   },
   {
     key: "clients",
@@ -201,6 +247,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "more",
+    section: "work",
   },
   {
     key: "work-asana",
@@ -210,6 +257,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "more",
+    section: "work",
   },
   {
     key: "claude",
@@ -219,6 +267,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "more",
+    section: "portal",
   },
   {
     key: "design",
@@ -228,6 +277,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "more",
+    section: "portal",
   },
   {
     key: "errors",
@@ -237,6 +287,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "work",
     group: "more",
+    section: "portal",
   },
   {
     key: "meals",
@@ -246,6 +297,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "life",
     group: "primary",
+    section: "food",
   },
   {
     key: "gym",
@@ -255,6 +307,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "life",
     group: "primary",
+    section: "you",
   },
   {
     key: "kitchen",
@@ -264,6 +317,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "life",
     group: "primary",
+    section: "food",
   },
   {
     key: "body",
@@ -273,6 +327,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "life",
     group: "primary",
+    section: "you",
   },
   {
     key: "todos",
@@ -282,6 +337,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "life",
     group: "more",
+    section: "plan",
   },
   {
     key: "recipes",
@@ -291,6 +347,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "life",
     group: "more",
+    section: "food",
   },
   {
     key: "money",
@@ -300,6 +357,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "life",
     group: "more",
+    section: "you",
   },
   {
     key: "life-settings",
@@ -309,6 +367,7 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "life",
     group: "more",
+    section: "you",
   },
 ];
 

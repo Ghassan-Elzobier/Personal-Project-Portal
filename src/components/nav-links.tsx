@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { menuSections, type Section } from "@/lib/config/tools";
 import { QuickAddButton, openQuickAdd } from "./quick-add";
 import { TodoAddButton, openTodoAdd } from "./todos";
 
-type NavLink = { href: string; title: string };
+type NavLink = { href: string; title: string; section?: Section };
 type SpaceLinks = { primary: NavLink[]; more: NavLink[] };
 export type NavSpaces = { shared: NavLink[]; work: SpaceLinks; life: SpaceLinks };
 type SpaceKey = "work" | "life";
@@ -211,20 +212,49 @@ export function NavLinks({ spaces, initial, canAdd, canAddTodo }: { spaces: NavS
   );
 }
 
+/**
+ * A More menu: its links, under section headings once it is long enough to need
+ * them, with a divider between groups, and Sign out set apart at the end.
+ */
 function MenuItems({ links, active, className = "" }: { links: NavLink[]; active: string | null; className?: string }) {
+  const item = (l: NavLink) => (
+    <Link
+      key={l.href}
+      href={l.href}
+      aria-current={active === l.href ? "page" : undefined}
+      className={`block rounded-lg px-3 py-2.5 text-sm hover:bg-white/10 ${active === l.href ? "text-white" : "text-body"}`}
+    >
+      {l.title}
+    </Link>
+  );
+  const groups = menuSections(links);
+  // Both navs hold a menu, so each heading's id is unique to its menu.
+  const id = useId();
   return (
     <div className={`z-40 space-y-1 rounded-xl bg-navy p-2 shadow-2xl ring-1 ring-white/15 ${className}`}>
-      {links.map((l) => (
-        <Link
-          key={l.href}
-          href={l.href}
-          aria-current={active === l.href ? "page" : undefined}
-          className={`block rounded-lg px-3 py-2.5 text-sm hover:bg-white/10 ${active === l.href ? "text-white" : "text-body"}`}
-        >
-          {l.title}
-        </Link>
-      ))}
-      <form action="/auth/signout" method="post">
+      {groups.map((g, i) =>
+        g.title ? (
+          <div
+            key={g.title}
+            role="group"
+            aria-labelledby={`${id}-${g.title}`}
+            className={`space-y-1 ${i > 0 ? "mt-1 border-t border-white/10 pt-2" : ""}`}
+          >
+            {/* Muted, not faint: faint is below 4.5:1 on navy at this size. */}
+            <p id={`${id}-${g.title}`} className="px-3 pt-1 text-2xs font-semibold tracking-wide text-muted uppercase">
+              {g.title}
+            </p>
+            {g.links.map(item)}
+          </div>
+        ) : (
+          g.links.map(item)
+        ),
+      )}
+      <form
+        action="/auth/signout"
+        method="post"
+        className={groups.some((g) => g.title) ? "mt-1 border-t border-white/10 pt-2" : undefined}
+      >
         <button className="w-full cursor-pointer rounded-lg px-3 py-2.5 text-left text-sm text-muted hover:bg-white/10 hover:text-white">
           Sign out
         </button>
