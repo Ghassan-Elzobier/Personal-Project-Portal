@@ -74,6 +74,35 @@ export function jobPagesTestOrigin(): string | null {
   return process.env.JOB_PAGES_TEST_ORIGIN?.trim().replace(/\/$/, "") || null;
 }
 
+/**
+ * The work Asana: the owner's own tasks and milestones in their employer's Asana,
+ * read live (src/lib/work). Its own token, apart from the study backend's, so the
+ * two never mix and the work one can be swapped out alone. Server-side only.
+ */
+export function workAsanaToken(): string | null {
+  return process.env.WORK_ASANA_TOKEN?.trim() || null;
+}
+
+/** The work workspace's gid. Only tasks in it, assigned to the token's owner, are read or changed. */
+export function workAsanaWorkspaceGid(): string | null {
+  const value = process.env.WORK_ASANA_WORKSPACE_GID?.trim();
+  return value && /^\d+$/.test(value) ? value : null;
+}
+
+/** The work projects new tasks may go into, as gids. Empty means new tasks go to My Tasks alone. */
+export function workAsanaProjectGids(): string[] {
+  return (process.env.WORK_ASANA_PROJECTS ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter((v) => /^\d+$/.test(v));
+}
+
+/** Asana's API, or the end-to-end suite's fake one. A fake is never used on Vercel, so the token only goes to Asana there. */
+export function workAsanaBase(): string {
+  const fake = process.env.VERCEL ? undefined : process.env.WORK_ASANA_BASE_URL?.trim().replace(/\/$/, "");
+  return fake || "https://app.asana.com/api/1.0";
+}
+
 /** Problems with configuration, worded for the owner's "Needs attention" list. */
 export function configProblems(): string[] {
   const problems: string[] = [];

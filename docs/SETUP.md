@@ -29,6 +29,33 @@ The portal checks every project's workspace against `ASANA_WORKSPACE_GID` and
 refuses to read or write any project outside it, so a wrong gid cannot pull in
 work data.
 
+## Work Asana (optional, your own work only)
+
+The **Work Asana** page (under More in Work) and Claude's `list_work_tasks`,
+`add_work_task` and `update_work_task` show and change your own open tasks and
+milestones in your job's Asana. They are read live on every visit and changed in
+Asana; the portal stores none of it. This is separate from section 1 and uses its
+own token, so the two never mix.
+
+1. Sign in to the Asana account that holds your work tasks.
+2. Create a personal access token (profile picture, My settings, Apps, Manage
+   developer apps, Create new token) and name it after the portal, so you can
+   find and revoke it later. Check your employer allows personal access tokens.
+3. In Vercel, add it as `WORK_ASANA_TOKEN`: **Production** only, marked
+   **sensitive**. It never goes in the repo, the database or the browser.
+4. Open `https://app.asana.com/api/1.0/workspaces` while signed in and copy the
+   work workspace's `gid` into `WORK_ASANA_WORKSPACE_GID`.
+5. Optional: list the projects new tasks may go into, comma-separated, in
+   `WORK_ASANA_PROJECTS` (the long number in each project's URL). Without it,
+   new tasks go to your My Tasks only. Projects in another workspace are ignored.
+6. Redeploy.
+
+Only tasks assigned to the token's owner, in that workspace, are ever shown or
+changed: every change reads the task first and refuses anything else. To cut the
+portal off, delete the token in Asana. Every call to Asana is in
+`src/lib/work/asana.ts`, so moving this behind another service changes that file
+alone.
+
 ## 2. Supabase
 
 With the Supabase CLI, pinned in `package.json` (v3: commands act on the local

@@ -5,7 +5,7 @@
 // client projects; Life is meals, the kitchen, the gym, the body, money and
 // private to-dos. Today and Schedule belong to both, so the day's plan never
 // splits in two. Mentors only ever see Work, and only the tools whose roles
-// include them: never Clients.
+// include them: never Clients or Work Asana.
 
 export type Role = "owner" | "mentor";
 export type Space = "work" | "life" | "shared";
@@ -28,6 +28,7 @@ export type Tool = {
     | "progress"
     | "people"
     | "clients"
+    | "work-asana"
     | "claude"
     | "design"
     | "errors"
@@ -197,6 +198,15 @@ export const TOOLS: readonly Tool[] = [
     title: "Clients",
     href: "/clients",
     description: "Software you build for other people: each project's stage, next milestone and money, for you alone.",
+    roles: ["owner"],
+    space: "work",
+    group: "more",
+  },
+  {
+    key: "work-asana",
+    title: "Work Asana",
+    href: "/work-asana",
+    description: "Your own tasks and milestones from your job's Asana, read live and changed there, for you alone.",
     roles: ["owner"],
     space: "work",
     group: "more",

@@ -159,7 +159,7 @@ export const FOCI: Focus[] = [
       "src/app/clients",
       "src/lib/clients",
     ],
-    pages: ["/", "/schedule", "/week", "/tasks", "/timeline", "/log", "/life/todos", "/clients"],
+    pages: ["/", "/schedule", "/week", "/tasks", "/timeline", "/log", "/life/todos", "/clients", "/work-asana"],
     evidence: [],
   },
   {
