@@ -56,6 +56,8 @@ export type DayItem = {
   date?: string;
   /** A fresh week's shop: which one, so a missed one can move. */
   tripId?: string;
+  /** The weigh-in: the latest weight before today, so Today's form starts from it. */
+  lastKg?: number;
 };
 
 /** A session the owner logged, placed in the portal's time zone. */
@@ -177,6 +179,9 @@ export function yourDay(
       href: "/life?week=next",
     });
   }
+  // The weigh-in starts from the last one, so it is usually a nudge of 0.1 kg.
+  const lastKg = s ? lastWeightBefore(s.weights, date) : undefined;
+  if (lastKg !== undefined) for (const i of items) if (i.kind === "weigh") i.lastKg = lastKg;
   items.sort((a, b) => a.start - b.start || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
 
   // The untimed "plan the week" nudge is never next; a shop at a time is.
@@ -486,6 +491,13 @@ function missedGym(items: DayItem[], s: LifeState, date: string, now: number): D
       date: day,
     },
   ];
+}
+
+/** The most recent weight logged before the day, if any. */
+function lastWeightBefore(weights: readonly { day: string; kg: number }[], date: string): number | undefined {
+  let last: { day: string; kg: number } | undefined;
+  for (const w of weights) if (w.day < date && (!last || w.day > last.day)) last = w;
+  return last?.kg;
 }
 
 function fromRoutine(r: RoutineItem): DayItem {
