@@ -45,3 +45,8 @@ export async function rename(gid: string, name: string) {
   await requireOwner();
   return outcome(await ops.updateWork(gid, { name }));
 }
+
+export async function gatherNow() {
+  await requireOwner();
+  return outcome(await ops.gatherNow());
+}

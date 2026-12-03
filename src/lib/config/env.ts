@@ -97,6 +97,26 @@ export function workAsanaProjectGids(): string[] {
     .filter((v) => /^\d+$/.test(v));
 }
 
+/**
+ * The owner's own private project in the work Asana, which every open task and
+ * milestone assigned to them is added to as well (src/lib/work), for one timeline
+ * across all their work. Unset, nothing is gathered.
+ */
+export function workAsanaMyProjectGid(): string | null {
+  const value = process.env.WORK_ASANA_MY_PROJECT?.trim();
+  return value && /^\d+$/.test(value) ? value : null;
+}
+
+/**
+ * The owner's own portfolio in the work Asana. Its projects count as allowed, like
+ * WORK_ASANA_PROJECTS, and every project the owner has open work in is added to it
+ * (src/lib/work). Unset, neither happens.
+ */
+export function workAsanaPortfolioGid(): string | null {
+  const value = process.env.WORK_ASANA_PORTFOLIO?.trim();
+  return value && /^\d+$/.test(value) ? value : null;
+}
+
 /** Asana's API, or the end-to-end suite's fake one. A fake is never used on Vercel, so the token only goes to Asana there. */
 export function workAsanaBase(): string {
   const fake = process.env.VERCEL ? undefined : process.env.WORK_ASANA_BASE_URL?.trim().replace(/\/$/, "");

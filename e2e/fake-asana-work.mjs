@@ -18,7 +18,17 @@ const OTHER_WORKSPACE = "8002";
 const PROJECTS = {
   9001: { gid: "9001", name: "Example Product", workspace: { gid: WORKSPACE } },
   9002: { gid: "9002", name: "Example Elsewhere", workspace: { gid: OTHER_WORKSPACE } },
+  // The owner's own private project, which the portal gathers their work into.
+  9003: { gid: "9003", name: "Example My Work", workspace: { gid: WORKSPACE }, privacy_setting: "private" },
+  // A project the owner only gets work in when a test asks (POST /__side).
+  9004: { gid: "9004", name: "Example Side Project", workspace: { gid: WORKSPACE } },
 };
+// The owner's own portfolio, which the portal fills with the projects they have work in.
+const PORTFOLIO = { gid: "9500", name: "Example Portfolio", workspace: { gid: WORKSPACE }, public: false };
+let portfolioItems = [];
+// Set by POST /__no_portfolio: portfolios answer as on a plan without them.
+let portfolioGone = false;
+
 const SECTIONS = {
   9101: { gid: "9101", name: "Example To do", project: { gid: "9001" } },
   9102: { gid: "9102", name: "Example Doing", project: { gid: "9001" } },
@@ -69,12 +79,15 @@ const START = [
 let tasks = [];
 let next = 6100;
 const reset = () => {
+  portfolioItems = ["9001"];
+  portfolioGone = false;
   tasks = START.map((t) => ({
     project: "9001",
     section: "9101",
     workspace: WORKSPACE,
     completed: false,
     start_on: null,
+    extra: [],
     ...t,
   }));
 };
@@ -92,14 +105,18 @@ const shape = (t) => ({
   permalink_url: `https://app.asana.com/0/${t.project ?? 0}/${t.gid}`,
   assignee: t.assignee ? { gid: t.assignee, resource_type: "user" } : null,
   workspace: { gid: t.workspace, resource_type: "workspace" },
-  memberships: t.project
-    ? [
-        {
-          project: { gid: t.project, name: PROJECTS[t.project]?.name ?? "" },
-          section: t.section ? { gid: t.section, name: SECTIONS[t.section]?.name ?? "" } : null,
-        },
-      ]
-    : [],
+  memberships: [
+    ...(t.project
+      ? [
+          {
+            project: { gid: t.project, name: PROJECTS[t.project]?.name ?? "" },
+            section: t.section ? { gid: t.section, name: SECTIONS[t.section]?.name ?? "" } : null,
+          },
+        ]
+      : []),
+    // Projects it was added to later, after its first one.
+    ...(t.extra ?? []).map((gid) => ({ project: { gid, name: PROJECTS[gid]?.name ?? "" }, section: null })),
+  ],
 });
 
 const send = (res, status, body) => {
@@ -128,6 +145,26 @@ createServer(async (req, res) => {
     reset();
     return send(res, 204);
   }
+  if (req.method === "POST" && url.pathname === "/__side") {
+    tasks.push({
+      gid: "6008",
+      name: "Example side task",
+      start_on: null,
+      due_on: "2026-12-20",
+      subtype: "default_task",
+      assignee: ME,
+      workspace: WORKSPACE,
+      project: "9004",
+      extra: [],
+      completed: false,
+    });
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/__no_portfolio") {
+    portfolioGone = true;
+    return send(res, 204);
+  }
+  if (req.method === "GET" && url.pathname === "/__portfolio") return send(res, 200, { items: portfolioItems });
   if (req.headers.authorization !== `Bearer ${TOKEN}`)
     return send(res, 401, { errors: [{ message: "Not Authorized" }] });
 
@@ -137,6 +174,18 @@ createServer(async (req, res) => {
   if (req.method === "GET" && project) {
     const p = PROJECTS[project[1]];
     return p ? send(res, 200, { data: p }) : missing(res);
+  }
+  if (portfolioGone && url.pathname.startsWith("/portfolios/"))
+    return send(res, 402, { errors: [{ message: "Payment Required" }] });
+  if (req.method === "GET" && url.pathname === `/portfolios/${PORTFOLIO.gid}`)
+    return send(res, 200, { data: PORTFOLIO });
+  if (req.method === "GET" && url.pathname === `/portfolios/${PORTFOLIO.gid}/items`)
+    return send(res, 200, { data: portfolioItems.map((gid) => ({ gid, resource_type: "project" })) });
+  if (req.method === "POST" && url.pathname === `/portfolios/${PORTFOLIO.gid}/addItem`) {
+    const body = await readBody(req);
+    if (!PROJECTS[body?.item]) return missing(res);
+    if (!portfolioItems.includes(body.item)) portfolioItems.push(body.item);
+    return send(res, 200, { data: {} });
   }
   const projectSections = /^\/projects\/(\d+)\/sections$/.exec(url.pathname);
   if (req.method === "GET" && projectSections) {
@@ -162,7 +211,8 @@ createServer(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === "/tasks" && url.searchParams.get("project")) {
     const open = url.searchParams.get("completed_since") === "now";
-    const list = tasks.filter((t) => t.project === url.searchParams.get("project") && (!open || !t.completed));
+    const gid = url.searchParams.get("project");
+    const list = tasks.filter((t) => (t.project === gid || t.extra.includes(gid)) && (!open || !t.completed));
     return send(res, 200, { data: list.map(shape), next_page: null });
   }
   if (req.method === "GET" && url.pathname === "/tasks") {
@@ -179,8 +229,15 @@ createServer(async (req, res) => {
     if (!body || typeof body.name !== "string" || !body.workspace)
       return send(res, 400, { errors: [{ message: "name and workspace" }] });
     const membership = Array.isArray(body.memberships) ? body.memberships[0] : undefined;
-    const projectGid = membership?.project ?? (Array.isArray(body.projects) ? body.projects[0] : undefined);
-    if (membership && SECTIONS[membership.section]?.project.gid !== membership.project)
+    const listed = Array.isArray(body.memberships)
+      ? body.memberships.map((m) => m.project)
+      : Array.isArray(body.projects)
+        ? body.projects
+        : [];
+    const projectGid = listed[0];
+    if (listed.some((gid) => PROJECTS[gid]?.workspace.gid !== body.workspace))
+      return send(res, 400, { errors: [{ message: "project not in workspace" }] });
+    if (membership?.section && SECTIONS[membership.section]?.project.gid !== membership.project)
       return send(res, 400, { errors: [{ message: "section not in project" }] });
     if (body.start_on && !body.due_on) return send(res, 400, { errors: [{ message: "start needs due" }] });
     if (projectGid && PROJECTS[projectGid]?.workspace.gid !== body.workspace)
@@ -194,13 +251,30 @@ createServer(async (req, res) => {
       assignee: body.assignee === "me" ? ME : body.assignee,
       workspace: body.workspace,
       project: projectGid,
+      extra: listed.slice(1),
       section:
         membership?.section ??
         (projectGid ? Object.values(SECTIONS).find((x) => x.project.gid === projectGid)?.gid : undefined),
       completed: false,
     };
+    // A first project without sections (the private one) gets none.
+    if (projectGid && !Object.values(SECTIONS).some((x) => x.project.gid === projectGid)) t.section = undefined;
     tasks.push(t);
     return send(res, 201, { data: shape(t) });
+  }
+
+  const addProject = /^\/tasks\/(\d+)\/addProject$/.exec(url.pathname);
+  if (req.method === "POST" && addProject) {
+    const t = tasks.find((x) => x.gid === addProject[1]);
+    const body = await readBody(req);
+    const p = PROJECTS[body?.project];
+    if (!t || !p) return missing(res);
+    if (p.workspace.gid !== t.workspace) return send(res, 400, { errors: [{ message: "project not in workspace" }] });
+    if (t.project !== p.gid && !t.extra.includes(p.gid)) {
+      if (t.project) t.extra.push(p.gid);
+      else t.project = p.gid;
+    }
+    return send(res, 200, { data: {} });
   }
 
   const one = /^\/tasks\/(\d+)$/.exec(url.pathname);

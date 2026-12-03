@@ -1,9 +1,9 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
-import { timeZone } from "../config/env";
+import { timeZone, workAsanaMyProjectGid } from "../config/env";
 import { now } from "../dates/clock";
 import { dateIn, isDay } from "../dates/week";
-import { asanaTracker, workAsanaConfigured, WorkAsanaError, type WorkTracker } from "./asana";
+import { asanaTracker, workAsanaConfigured, WorkAsanaError, type Gathered, type WorkTracker } from "./asana";
 import { cleanName, cleanNotes, datesProblem, isGid, type WorkItem, type WorkProject } from "./work";
 
 // Every read and change of the work Asana, shared by the Work Asana page's actions
@@ -38,7 +38,22 @@ export type WorkData = {
   milestones: WorkItem[];
   projects: WorkProject[];
   today: string;
+  /** The owner's private project, which mirrors their work: views leave it out where the work has another place. */
+  privateProject: string | null;
+  /** What gathering into the owner's private project did on this read: null when none is set. */
+  gathered: Gathered | { error: string } | null;
 };
+
+/** Adds the owner's open work to their private project; a failure is kept, never thrown, so the read still shows. */
+async function gatherInto(items: WorkItem[]): Promise<{ items: WorkItem[]; gathered: WorkData["gathered"] }> {
+  try {
+    const gathered = await tracker.gather(items);
+    // Re-read only when something moved, so the lists show the private project too.
+    return { items: gathered && gathered.added > 0 ? await tracker.listMine() : items, gathered };
+  } catch (e) {
+    return { items, gathered: { error: message(e, "Your work could not be gathered into your private project.") } };
+  }
+}
 
 /** The owner's open work and the projects new work may go into, read live; or why not. */
 export async function loadWork(): Promise<
@@ -46,12 +61,23 @@ export async function loadWork(): Promise<
 > {
   if (!workAsanaConfigured()) return { configured: false };
   try {
-    const [items, milestones, projects] = await Promise.all([
+    const [listed, milestones, projects] = await Promise.all([
       tracker.listMine(),
       tracker.projectMilestones(),
       tracker.projects(),
     ]);
-    return { data: { items, milestones, projects, today: dateIn(now(), timeZone()) }, configured: true };
+    const { items, gathered } = await gatherInto(listed);
+    return {
+      data: {
+        items,
+        milestones,
+        projects,
+        gathered,
+        privateProject: workAsanaMyProjectGid(),
+        today: dateIn(now(), timeZone()),
+      },
+      configured: true,
+    };
   } catch (e) {
     return { error: message(e, "Your work Asana could not be read. Try again in a minute.") };
   }
@@ -144,4 +170,12 @@ export async function updateWork(gid: unknown, input: UpdateInput): Promise<Resu
   }
   if (Object.keys(patch).length === 0) return { error: NOTHING };
   return change(() => tracker.update(gid, patch));
+}
+
+/**
+ * Gathers the owner's open work into their private project now: the page's Sync
+ * button and the scheduled run (/api/work-asana/gather). Null when none is set.
+ */
+export async function gatherNow(): Promise<Result<Gathered | null>> {
+  return change(async () => tracker.gather(await tracker.listMine()));
 }

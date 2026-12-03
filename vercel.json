@@ -7,7 +7,10 @@
     { "path": "/api/money/sync", "schedule": "30 5 * * *" },
     { "path": "/api/money/sync", "schedule": "30 10 * * *" },
     { "path": "/api/money/sync", "schedule": "30 15 * * *" },
-    { "path": "/api/money/sync", "schedule": "30 20 * * *" }
+    { "path": "/api/money/sync", "schedule": "30 20 * * *" },
+    { "path": "/api/work-asana/gather", "schedule": "45 6 * * *" },
+    { "path": "/api/work-asana/gather", "schedule": "45 12 * * *" },
+    { "path": "/api/work-asana/gather", "schedule": "45 17 * * *" }
   ],
   "git": {
     "deploymentEnabled": {

@@ -247,3 +247,83 @@ test("the timeline is at least eight weeks and at most twenty-six, from a chosen
   assert.equal(timeline([], "2026-11-18", "2026-12-10").start, "2026-12-07");
   assert.equal(timeline([], "2026-11-18", "nonsense").start, "2026-11-02");
 });
+
+test("gathering adds only the owner's open work that isn't in the private project yet", async () => {
+  const { missingFrom } = await import("./work.ts");
+  const place = (projectGid: string) => ({ projectGid, project: "P", sectionGid: null, section: null });
+  const missing = missingFrom(
+    [
+      item({ gid: "1", places: [place("10")] }),
+      item({ gid: "2", places: [place("10"), place("99")] }),
+      item({ gid: "3", completed: true }),
+      item({ gid: "4", mine: false }),
+      item({ gid: "5" }),
+    ],
+    "99",
+  );
+  assert.deepEqual(
+    missing.map((i) => i.gid),
+    ["1", "5"],
+  );
+});
+
+test("the private project must be in the work workspace and private", async () => {
+  const { privateProjectProblem } = await import("./work.ts");
+  assert.equal(privateProjectProblem({ workspace: { gid: WORKSPACE }, privacy_setting: "private" }, WORKSPACE), null);
+  assert.match(
+    privateProjectProblem({ workspace: { gid: WORKSPACE }, privacy_setting: "public_to_workspace" }, WORKSPACE) ?? "",
+    /shared/,
+  );
+  assert.match(
+    privateProjectProblem({ workspace: { gid: WORKSPACE }, privacy_setting: "private_to_team" }, WORKSPACE) ?? "",
+    /shared/,
+  );
+  assert.match(
+    privateProjectProblem({ workspace: { gid: "1" }, privacy_setting: "private" }, WORKSPACE) ?? "",
+    /not in/,
+  );
+});
+
+test("the portfolio gets each project the owner has open work in, once, but never their private project", async () => {
+  const { projectsMissingFrom } = await import("./work.ts");
+  const place = (projectGid: string) => ({ projectGid, project: "P", sectionGid: null, section: null });
+  assert.deepEqual(
+    projectsMissingFrom(
+      [
+        item({ gid: "1", places: [place("10"), place("99")] }),
+        item({ gid: "2", places: [place("11")] }),
+        item({ gid: "3", places: [place("11"), place("12")] }),
+        item({ gid: "4", places: [place("13")], completed: true }),
+        item({ gid: "5", places: [place("14")], mine: false }),
+      ],
+      ["12"],
+      "99",
+    ),
+    ["10", "11"],
+  );
+});
+
+test("the portfolio must be in the work workspace and not public", async () => {
+  const { portfolioProblem } = await import("./work.ts");
+  assert.equal(portfolioProblem({ workspace: { gid: WORKSPACE }, public: false }, WORKSPACE), null);
+  assert.match(portfolioProblem({ workspace: { gid: WORKSPACE }, public: true }, WORKSPACE) ?? "", /public/);
+  assert.match(portfolioProblem({ workspace: { gid: "1" } }, WORKSPACE) ?? "", /not in/);
+});
+
+test("by project, the private project shows only work that is in no other project", () => {
+  const place = (projectGid: string, project: string) => ({ projectGid, project, sectionGid: null, section: null });
+  const groups = groupByPlace(
+    [
+      item({ gid: "1", name: "Both", dueOn: "2026-11-17", places: [place("1", "Alpha"), place("99", "Mine")] }),
+      item({ gid: "2", name: "Only mine", dueOn: "2026-11-18", places: [place("99", "Mine")] }),
+    ],
+    "99",
+  );
+  assert.deepEqual(
+    groups.map((g) => [g.project, g.items.map((i) => i.name)]),
+    [
+      ["Alpha", ["Both"]],
+      ["Mine", ["Only mine"]],
+    ],
+  );
+});

@@ -37,6 +37,10 @@ export WORK_ASANA_TOKEN="e2e-made-up-work-token"
 export WORK_ASANA_WORKSPACE_GID="8001"
 # 9002 is in another workspace, so the portal must leave it out.
 export WORK_ASANA_PROJECTS="9001,9002"
+# The owner's private project, which their open work is gathered into.
+export WORK_ASANA_MY_PROJECT="9003"
+# The owner's portfolio, which the projects they have work in are added to.
+export WORK_ASANA_PORTFOLIO="9500"
 # The scheduled sync's two secrets, made up for the suite.
 export CRON_SECRET="e2e-made-up-cron-secret"
 export MONEY_SYNC_KEY="e2e-made-up-sync-key"

@@ -48,7 +48,23 @@ own token, so the two never mix.
 5. Optional: list the projects new tasks may go into, comma-separated, in
    `WORK_ASANA_PROJECTS` (the long number in each project's URL). Without it,
    new tasks go to your My Tasks only. Projects in another workspace are ignored.
-6. Redeploy.
+6. Optional: to see all your work in one place in Asana, make a project that is
+   **private** to you in the work workspace and put its gid in
+   `WORK_ASANA_MY_PROJECT` (the long number in the project's address; a portfolio's
+   address won't do, since a portfolio holds projects, not tasks). Every open task
+   and milestone assigned to you is then added to it as well, the same task in
+   both places, never a copy. It runs when you open Work Asana or Claude lists
+   your work, from **Sync now**, and three times a day (`vercel.json`, which
+   needs `CRON_SECRET`, as for Money). It only ever adds: nothing is taken out
+   of that project or changed. A shared project is refused.
+7. Optional: put your own portfolio's gid in `WORK_ASANA_PORTFOLIO` (from its
+   address, `app.asana.com/0/portfolio/<gid>/…`). Its projects then count as
+   allowed, like `WORK_ASANA_PROJECTS`, and every project you have open work in
+   is added to it, on the same runs as above. A good home for the private project
+   from step 6 is inside it. A public portfolio is refused. Asana lists
+   portfolios under its Advanced plan; if your organisation's plan lacks them,
+   the page says the portfolio could not be read.
+8. Redeploy.
 
 Only tasks assigned to the token's owner, in that workspace, are ever changed:
 every change reads the task first and refuses anything else. The one wider read,
