@@ -65,7 +65,11 @@ test("a task added with a start day and a section lands there, and shows as a ba
   await page.getByLabel("What it is").fill("Example planned work");
   await page.getByLabel("Due", { exact: true }).fill("2026-12-04");
   await page.getByLabel("Starts").fill("2026-11-23");
-  await page.getByLabel("Section", { exact: true }).selectOption({ label: "Example Doing" });
+  // A label around a select also takes the chosen option's text, so the add form's is found within the form.
+  await page
+    .getByRole("region", { name: "Add to Asana" })
+    .getByLabel("Section")
+    .selectOption({ label: "Example Doing" });
   await page.getByRole("button", { name: "Add to Asana", exact: true }).click();
   const doing = page.getByRole("region", { name: "Example Product · Example Doing", exact: true });
   await expect(doing.getByRole("heading", { name: "Example planned work", exact: true })).toBeVisible();
