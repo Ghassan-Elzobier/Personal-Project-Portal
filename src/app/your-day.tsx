@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useOptimistic, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "@/components/toaster";
 import { clock } from "@/lib/dates/week";
 import type { Day, DayItem } from "@/lib/portal/day";
@@ -9,6 +9,7 @@ import { cookPlanned, logMeal, moveCookSession, moveShop, uncook, undoShopMove }
 import { toastCooked } from "./life/kit";
 import { withNextWeek } from "@/lib/life/cooked";
 import { moveBlock } from "./schedule/actions";
+import { WeighForm } from "./life/weigh-form";
 
 const DOT: Record<DayItem["kind"], string> = {
   weigh: "bg-lavender",
@@ -153,6 +154,7 @@ export function YourDay({ date, day, now, error }: { date: string; day: Day; now
                 isDone={done[i.key]}
                 next={next}
                 past={!next && i.start >= 0 && Math.max(i.end, i.start + 1) <= now}
+                today={date}
                 moving={moving}
                 onMove={() => move(i)}
                 onTick={() => tick(i)}
@@ -176,6 +178,7 @@ export function YourDay({ date, day, now, error }: { date: string; day: Day; now
                 next={false}
                 past
                 day={i.date ? weekday(i.date) : undefined}
+                today={date}
                 moving={moving}
                 onMove={() => move(i)}
                 onTick={() => {}}
@@ -203,6 +206,7 @@ function Row({
   next,
   past,
   day,
+  today,
   moving,
   onMove,
   onTick,
@@ -213,11 +217,15 @@ function Row({
   past: boolean;
   /** Shown in place of the time, for a block from an earlier day. */
   day?: string;
+  /** Today's date, the day a weigh-in is saved for. */
+  today: string;
   moving: boolean;
   onMove: () => void;
   onTick: () => void;
 }) {
   const tappable = (i.kind === "meal" && i.slot) || (i.kind === "cook" && i.cookIds?.length && !isDone);
+  // The weigh-in opens its form under the row: one number, saved without leaving Today.
+  const [weighing, setWeighing] = useState(false);
   const body = (
     <>
       <span
@@ -231,7 +239,7 @@ function Row({
   );
   return (
     <li
-      className={`flex min-w-0 items-center gap-3 rounded-xl px-2 py-1.5 ${next ? "bg-lavender/10 ring-1 ring-lavender/40" : ""}`}
+      className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-2 py-1.5 ${next ? "bg-lavender/10 ring-1 ring-lavender/40" : ""}`}
     >
       <span className={`w-11 shrink-0 text-xs tabular-nums ${past ? "text-faint" : "text-body"}`}>
         {day ?? (i.start >= 0 ? clock(i.start) : "")}
@@ -286,7 +294,21 @@ function Row({
           </p>
         )}
       </div>
-      <Action item={i} isDone={isDone} next={next} past={past} tappable={Boolean(tappable)} onTick={onTick} />
+      <Action
+        item={i}
+        isDone={isDone}
+        next={next}
+        past={past}
+        tappable={Boolean(tappable)}
+        onTick={onTick}
+        weighing={weighing}
+        onWeigh={() => setWeighing((w) => !w)}
+      />
+      {i.kind === "weigh" && weighing && !isDone && (
+        <div className="basis-full">
+          <WeighForm day={today} start={i.lastKg ?? null} last={i.lastKg ?? null} onSaved={() => setWeighing(false)} />
+        </div>
+      )}
     </li>
   );
 }
@@ -298,6 +320,8 @@ function Action({
   past,
   tappable,
   onTick,
+  weighing,
+  onWeigh,
 }: {
   item: DayItem;
   isDone: boolean;
@@ -305,12 +329,12 @@ function Action({
   past: boolean;
   tappable: boolean;
   onTick: () => void;
+  weighing: boolean;
+  onWeigh: () => void;
 }) {
+  const pillClass = `shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${next ? "bg-lavender text-white" : "bg-white/5 text-bright"}`;
   const pill = (href: string, label: string) => (
-    <Link
-      href={href}
-      className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${next ? "bg-lavender text-white" : "bg-white/5 text-bright"}`}
-    >
+    <Link href={href} className={pillClass}>
       {label}
     </Link>
   );
@@ -337,7 +361,12 @@ function Action({
   // A missed study block has its own line under its name: the move it is offered, and Log.
   if (i.missed) return null;
   if (i.kind === "gym") return pill("/life/gym", "Start");
-  if (i.kind === "weigh") return pill("/life/body", "Log");
+  if (i.kind === "weigh")
+    return (
+      <button type="button" onClick={onWeigh} aria-expanded={weighing} className={`cursor-pointer ${pillClass}`}>
+        {weighing ? "Close" : "Log"}
+      </button>
+    );
   // A fresh week's shop, not the untimed "plan the week" nudge.
   if (i.kind === "shop" && i.start >= 0) return pill(i.href, "See list");
   // Study: log it once it has started.

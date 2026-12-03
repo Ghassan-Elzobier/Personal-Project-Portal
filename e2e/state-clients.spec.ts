@@ -12,6 +12,14 @@ test.setTimeout(90_000);
 
 const unique = (label: string) => `${label} ${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
 
+/**
+ * The answer to the server action a change starts. The stage shows a new pick at
+ * once, before the save lands, so a reload waits for this or it could reach the
+ * server first.
+ */
+const saved = (page: Page) =>
+  page.waitForResponse((r) => r.request().method() === "POST" && "next-action" in r.request().headers());
+
 /** A project's card on the Clients page, found by its title. */
 const card = (page: Page, title: string) =>
   page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
@@ -53,8 +61,10 @@ test("a client, project and milestone added on the Clients page show at once and
     await expect(card(page, project).getByText("Fixed price", { exact: true })).toBeVisible();
 
     // The stage moves in one pick, and stays moved.
+    const moved = saved(page);
     await stage.selectOption("building");
     await expect(stage).toHaveValue("building");
+    await moved;
     await page.reload();
     await expect(page.getByLabel(`Stage of ${project}`)).toHaveValue("building");
 

@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { connectClaude } from "./connector";
 
 // "I ate something else": a meal eaten in place of the planned one is logged in one
@@ -36,6 +36,17 @@ async function aPlannedWeek(page: Page, request: APIRequestContext) {
   });
 }
 
+/**
+ * Taps a choice that saves through a server action, and waits for the server's answer.
+ * The page ticks the meal at once, before the save lands, so a reload straight after
+ * the tap could reach the server first and show the meal unticked.
+ */
+async function saveFrom(page: Page, choice: Locator) {
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && "next-action" in r.request().headers());
+  await choice.click();
+  await saved;
+}
+
 /** Today's card on the Meals page, and one of its meals. */
 const todayCard = (page: Page) => page.getByRole("region", { name: "Days" }).getByRole("article").first();
 const mealRow = (page: Page, slot: string) => todayCard(page).getByRole("listitem").filter({ hasText: slot });
@@ -67,7 +78,7 @@ test("a planned meal logged as something else shows as eaten at once and after a
   await sheet(page, "Breakfast").getByRole("button", { name: "I ate something else" }).click();
   for (const size of ["Lighter", "About the plan", "Bigger"])
     await expect(sheet(page, "Breakfast").getByRole("button", { name: size, exact: true })).toBeVisible();
-  await sheet(page, "Breakfast").getByRole("button", { name: "About the plan" }).click();
+  await saveFrom(page, sheet(page, "Breakfast").getByRole("button", { name: "About the plan" }));
 
   const ticked = row.getByRole("button", { name: "Untick Breakfast" });
   await expect(ticked).toHaveAttribute("aria-pressed", "true");
@@ -101,7 +112,7 @@ test("a meal out is logged from its tick: it asks how big, and counts as eaten a
   // Nothing is planned to tick, so the tick asks what was eaten instead.
   await row.getByRole("button", { name: "Log Dinner" }).click();
   await expect(sheet(page, "Dinner").getByText(/^How did it compare with a usual meal\?/)).toBeVisible();
-  await sheet(page, "Dinner").getByRole("button", { name: "Lighter" }).click();
+  await saveFrom(page, sheet(page, "Dinner").getByRole("button", { name: "Lighter" }));
   const ticked = row.getByRole("button", { name: "Untick Dinner" });
   await expect(ticked).toHaveAttribute("aria-pressed", "true");
   await page.reload();

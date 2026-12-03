@@ -1,0 +1,152 @@
+// A made-up work Asana for the end-to-end suite, so no test ever reaches the real
+// one. It answers the few calls src/lib/work/asana.ts makes, in Asana's shape:
+// who the token belongs to, the open tasks assigned to them in a workspace, one
+// task, a project, and creating and changing a task. Its tasks include one assigned
+// to someone else and one in another workspace, which the portal must never show
+// or change. POST /__reset puts every task back as it started. Playwright starts it
+// beside the app (playwright.config.ts), and scripts/e2e-env.sh points the app at it.
+import { createServer } from "node:http";
+
+const PORT = Number(process.env.FAKE_ASANA_WORK_PORT ?? 3197);
+const TOKEN = process.env.WORK_ASANA_TOKEN || "e2e-made-up-work-token";
+
+const ME = "7001";
+const SOMEONE_ELSE = "7002";
+const WORKSPACE = "8001";
+const OTHER_WORKSPACE = "8002";
+const PROJECTS = {
+  9001: { gid: "9001", name: "Example Product", workspace: { gid: WORKSPACE } },
+  9002: { gid: "9002", name: "Example Elsewhere", workspace: { gid: OTHER_WORKSPACE } },
+};
+
+// The suite's clock is pinned to Monday 16 November 2026 (e2e/env.ts).
+const START = [
+  { gid: "6001", name: "Example overdue report", due_on: "2026-11-12", subtype: "default_task", assignee: ME },
+  { gid: "6002", name: "Example sensor check", due_on: "2026-11-19", subtype: "default_task", assignee: ME },
+  { gid: "6003", name: "Example design review", due_on: "2026-12-04", subtype: "milestone", assignee: ME },
+  {
+    gid: "6004",
+    name: "Example colleague's task",
+    due_on: "2026-11-17",
+    subtype: "default_task",
+    assignee: SOMEONE_ELSE,
+  },
+  {
+    gid: "6005",
+    name: "Example task in another workspace",
+    due_on: "2026-11-17",
+    subtype: "default_task",
+    assignee: ME,
+    workspace: OTHER_WORKSPACE,
+  },
+];
+
+let tasks = [];
+let next = 6100;
+const reset = () => {
+  tasks = START.map((t) => ({
+    project: "9001",
+    workspace: WORKSPACE,
+    completed: false,
+    ...t,
+  }));
+};
+reset();
+
+/** A task in Asana's shape, with the fields the portal asks for. */
+const shape = (t) => ({
+  gid: t.gid,
+  resource_type: "task",
+  name: t.name,
+  resource_subtype: t.subtype,
+  due_on: t.due_on ?? null,
+  completed: t.completed,
+  permalink_url: `https://app.asana.com/0/${t.project ?? 0}/${t.gid}`,
+  assignee: t.assignee ? { gid: t.assignee, resource_type: "user" } : null,
+  workspace: { gid: t.workspace, resource_type: "workspace" },
+  memberships: t.project ? [{ project: { gid: t.project, name: PROJECTS[t.project]?.name ?? "" } }] : [],
+});
+
+const send = (res, status, body) => {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(body === undefined ? "" : JSON.stringify(body));
+};
+const missing = (res) => send(res, 404, { errors: [{ message: "Not found" }] });
+
+const readBody = (req) =>
+  new Promise((resolve) => {
+    let text = "";
+    req.on("data", (chunk) => (text += chunk));
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(text || "{}").data ?? {});
+      } catch {
+        resolve(null);
+      }
+    });
+  });
+
+createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+  if (url.pathname === "/health") return send(res, 200, { ok: true });
+  if (req.method === "POST" && url.pathname === "/__reset") {
+    reset();
+    return send(res, 204);
+  }
+  if (req.headers.authorization !== `Bearer ${TOKEN}`)
+    return send(res, 401, { errors: [{ message: "Not Authorized" }] });
+
+  if (req.method === "GET" && url.pathname === "/users/me") return send(res, 200, { data: { gid: ME } });
+
+  const project = /^\/projects\/(\d+)$/.exec(url.pathname);
+  if (req.method === "GET" && project) {
+    const p = PROJECTS[project[1]];
+    return p ? send(res, 200, { data: p }) : missing(res);
+  }
+
+  if (req.method === "GET" && url.pathname === "/tasks") {
+    const assignee = url.searchParams.get("assignee") === "me" ? ME : url.searchParams.get("assignee");
+    const workspace = url.searchParams.get("workspace");
+    if (!assignee || !workspace) return send(res, 400, { errors: [{ message: "assignee and workspace" }] });
+    const open = url.searchParams.get("completed_since") === "now";
+    const list = tasks.filter((t) => t.assignee === assignee && t.workspace === workspace && (!open || !t.completed));
+    return send(res, 200, { data: list.map(shape), next_page: null });
+  }
+
+  if (req.method === "POST" && url.pathname === "/tasks") {
+    const body = await readBody(req);
+    if (!body || typeof body.name !== "string" || !body.workspace)
+      return send(res, 400, { errors: [{ message: "name and workspace" }] });
+    const projectGid = Array.isArray(body.projects) ? body.projects[0] : undefined;
+    if (projectGid && PROJECTS[projectGid]?.workspace.gid !== body.workspace)
+      return send(res, 400, { errors: [{ message: "project not in workspace" }] });
+    const t = {
+      gid: String(next++),
+      name: body.name,
+      due_on: body.due_on ?? null,
+      subtype: body.resource_subtype === "milestone" ? "milestone" : "default_task",
+      assignee: body.assignee === "me" ? ME : body.assignee,
+      workspace: body.workspace,
+      project: projectGid,
+      completed: false,
+    };
+    tasks.push(t);
+    return send(res, 201, { data: shape(t) });
+  }
+
+  const one = /^\/tasks\/(\d+)$/.exec(url.pathname);
+  if (one) {
+    const t = tasks.find((x) => x.gid === one[1]);
+    if (!t) return missing(res);
+    if (req.method === "GET") return send(res, 200, { data: shape(t) });
+    if (req.method === "PUT") {
+      const body = await readBody(req);
+      if (!body) return send(res, 400, { errors: [{ message: "json" }] });
+      if (typeof body.name === "string") t.name = body.name;
+      if ("due_on" in body) t.due_on = body.due_on;
+      if (typeof body.completed === "boolean") t.completed = body.completed;
+      return send(res, 200, { data: shape(t) });
+    }
+  }
+  return missing(res);
+}).listen(PORT, () => console.log(`Fake work Asana on http://localhost:${PORT}`));

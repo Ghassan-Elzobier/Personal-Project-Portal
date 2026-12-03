@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { Fold, ToggleChip } from "@/components/ui";
 import { FORMS, FORM_LABELS, GROUPS, TAG_LABELS, type Form, type Rule, type Tag } from "@/lib/life/allergens";
 import type { LifeProfile } from "@/lib/life/profile";
 import type { Cuisine, Kit } from "@/lib/life/recipes";
@@ -249,9 +250,8 @@ export function SettingsForm({
             }
           />
         ))}
-        <details className="rounded-xl bg-white/5 p-3">
-          <summary className="cursor-pointer text-sm text-body">Other allergens</summary>
-          <div className="mt-2 space-y-2">
+        <Fold title="Other allergens" className="rounded-xl bg-white/5 px-3">
+          <div className="space-y-2 pb-3 text-base">
             {OTHERS.map((t) => (
               <RuleRow
                 key={t}
@@ -261,7 +261,7 @@ export function SettingsForm({
               />
             ))}
           </div>
-        </details>
+        </Fold>
         <Check
           checked={p.food.avoidTraits.includes("strong")}
           onChange={() => set((d) => void (d.food.avoidTraits = toggle(d.food.avoidTraits, "strong")))}
@@ -274,25 +274,27 @@ export function SettingsForm({
         <p className="field-label">Cuisines you&apos;d eat every week</p>
         <div className="flex flex-wrap gap-2">
           {CUISINES.map((c) => (
-            <Pill
+            <ToggleChip
+              space="life"
               key={c}
-              on={p.cuisines.includes(c)}
+              pressed={p.cuisines.includes(c)}
               onClick={() => set((d) => void (d.cuisines = toggle(d.cuisines, c)))}
             >
               {c}
-            </Pill>
+            </ToggleChip>
           ))}
         </div>
         <p className="field-label">Favourites (they come round more often)</p>
         <div className="flex flex-wrap gap-2">
           {recipes.map((r) => (
-            <Pill
+            <ToggleChip
+              space="life"
               key={r.key}
-              on={p.favourites.includes(r.key)}
+              pressed={p.favourites.includes(r.key)}
               onClick={() => set((d) => void (d.favourites = toggle(d.favourites, r.key)))}
             >
               {r.name}
-            </Pill>
+            </ToggleChip>
           ))}
         </div>
         {p.hidden.length > 0 && (
@@ -300,9 +302,14 @@ export function SettingsForm({
             <p className="field-label">Hidden from your menu (tap to bring back)</p>
             <div className="flex flex-wrap gap-2">
               {p.hidden.map((k) => (
-                <Pill key={k} on={false} onClick={() => set((d) => void (d.hidden = d.hidden.filter((x) => x !== k)))}>
+                <ToggleChip
+                  space="life"
+                  key={k}
+                  pressed={false}
+                  onClick={() => set((d) => void (d.hidden = d.hidden.filter((x) => x !== k)))}
+                >
                   {allRecipes.find((r) => r.key === k)?.name ?? k} ✕
-                </Pill>
+                </ToggleChip>
               ))}
             </div>
           </>
@@ -325,9 +332,14 @@ export function SettingsForm({
         <p className="field-label">Kit</p>
         <div className="flex flex-wrap gap-2">
           {KIT.map((k) => (
-            <Pill key={k} on={p.kit.includes(k)} onClick={() => set((d) => void (d.kit = toggle(d.kit, k)))}>
+            <ToggleChip
+              space="life"
+              key={k}
+              pressed={p.kit.includes(k)}
+              onClick={() => set((d) => void (d.kit = toggle(d.kit, k)))}
+            >
               {k}
-            </Pill>
+            </ToggleChip>
           ))}
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -358,7 +370,7 @@ export function SettingsForm({
         {p.routine.cooks.length < 3 && (
           <button
             type="button"
-            className="text-sm text-mint"
+            className="tap px-3 text-sm text-mint hover:bg-white/5"
             onClick={() => set((d) => void d.routine.cooks.push({ weekday: 4, start: 18 * 60 }))}
           >
             + Add a cook session
@@ -437,7 +449,7 @@ export function SettingsForm({
         {p.routine.fresh.cooks.length < 4 && (
           <button
             type="button"
-            className="text-sm text-mint"
+            className="tap px-3 text-sm text-mint hover:bg-white/5"
             onClick={() => set((d) => void d.routine.fresh.cooks.push({ weekday: 3, start: 18 * 60, minutes: 45 }))}
           >
             + Add a short cook
@@ -461,7 +473,7 @@ export function SettingsForm({
         {p.routine.fresh.trips.length < 3 && (
           <button
             type="button"
-            className="text-sm text-mint"
+            className="tap px-3 text-sm text-mint hover:bg-white/5"
             onClick={() => set((d) => void d.routine.fresh.trips.push({ weekday: 4, start: 17 * 60 + 15 }))}
           >
             + Add a shop
@@ -476,13 +488,14 @@ export function SettingsForm({
         <p className="field-label">Days</p>
         <div className="flex flex-wrap gap-2">
           {DAYS.map((day, i) => (
-            <Pill
+            <ToggleChip
+              space="life"
               key={day}
-              on={p.gym.days.includes(i)}
+              pressed={p.gym.days.includes(i)}
               onClick={() => set((d) => void (d.gym.days = toggle(d.gym.days, i).sort()))}
             >
               {day}
-            </Pill>
+            </ToggleChip>
           ))}
         </div>
         <div className="grid grid-cols-3 gap-3">
@@ -522,13 +535,14 @@ export function SettingsForm({
         <p className="field-label">My gym doesn&apos;t have</p>
         <div className="flex flex-wrap gap-2">
           {MISSING.map(([k, label]) => (
-            <Pill
+            <ToggleChip
+              space="life"
               key={k}
-              on={p.gym.missing.includes(k)}
+              pressed={p.gym.missing.includes(k)}
               onClick={() => set((d) => void (d.gym.missing = toggle(d.gym.missing, k)))}
             >
               {label}
-            </Pill>
+            </ToggleChip>
           ))}
         </div>
       </Section>
@@ -621,7 +635,7 @@ function DayTime({
       />
       {children}
       {onRemove && (
-        <button type="button" className="text-sm text-muted hover:text-coral" onClick={onRemove}>
+        <button type="button" className="tap px-2 text-sm text-muted hover:text-coral" onClick={onRemove}>
           Remove
         </button>
       )}
@@ -659,19 +673,6 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: ()
   );
 }
 
-function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={on}
-      className={`min-h-10 rounded-full px-3.5 text-sm ring-1 ${on ? "bg-mint/15 text-mint ring-mint/40" : "bg-white/5 text-body ring-white/10"}`}
-    >
-      {children}
-    </button>
-  );
-}
-
 function RuleRow({
   label,
   detail,
@@ -696,7 +697,7 @@ function RuleRow({
           {detail && <p className="text-xs text-muted">{detail}</p>}
           {mixed && <p className="text-xs text-sand">Set differently per item</p>}
         </div>
-        <div className="flex gap-1" role="group" aria-label={`${label} rule`}>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={`${label} rule`}>
           {(
             [
               [null, "Fine"],
@@ -709,7 +710,7 @@ function RuleRow({
               type="button"
               aria-pressed={!mixed && level === l}
               onClick={() => onLevel(l)}
-              className={`min-h-9 rounded-lg px-3 text-xs ${!mixed && level === l ? (l === "avoid" ? "bg-coral text-white" : l === "flag" ? "bg-sand text-primary" : "bg-mint text-primary") : "bg-white/5 text-muted"}`}
+              className={`tap rounded-lg px-3 text-sm ${!mixed && level === l ? (l === "avoid" ? "bg-coral text-white" : l === "flag" ? "bg-sand text-primary" : "bg-mint text-primary") : "bg-white/5 text-muted"}`}
             >
               {text}
             </button>

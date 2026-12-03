@@ -1,0 +1,117 @@
+import "server-only";
+import { err, ok, type Json, type Tool } from "../mcp/tool";
+import * as ops from "./operations";
+import { groupWork, NAME_MAX, NOTES_MAX, type WorkItem } from "./work";
+
+// Claude's tools for the work Asana: the owner's own tasks and milestones at their
+// job, read live from Asana and changed there. Writes go through the same
+// operations as the page's buttons. None of it is stored in the portal, and none
+// of it becomes a study task, so mentors never see it.
+
+export const WORK_INSTRUCTIONS =
+  "The owner's job has its own Asana, separate from study: list_work_tasks reads their open tasks and milestones there, live; add_work_task and update_work_task change them in Asana. Only work assigned to the owner is shown or changed. Job work never goes on study tasks (create_task), which mentors see.";
+
+const DAY = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" };
+
+const forClaude = (i: WorkItem) => ({
+  gid: i.gid,
+  name: i.name,
+  kind: i.kind,
+  due_on: i.dueOn,
+  completed: i.completed,
+  projects: i.projects,
+  url: i.url,
+});
+
+const page = (base: string) => `${base}${ops.PAGE}`;
+
+function answer(r: ops.Result<WorkItem>, base: string) {
+  return r.error !== undefined ? err(r.error) : ok({ item: forClaude(r.value), page: page(base) });
+}
+
+export const WORK_TOOLS: Tool[] = [
+  {
+    name: "list_work_tasks",
+    title: "Work Asana tasks",
+    description:
+      "The owner's open tasks and milestones in their job's Asana, read live: milestones, then tasks overdue, due this week, later and with no date, plus the projects new work may go into. Only work assigned to the owner. Study work is list_tasks.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    async run(_args, { base }) {
+      const loaded = await ops.loadWork();
+      if (loaded.error !== undefined) return err(loaded.error);
+      if (!loaded.configured)
+        return err("The work Asana is not set up on this portal yet: the owner adds its token and workspace first.");
+      const g = groupWork(loaded.data.items, loaded.data.today);
+      return ok({
+        today: loaded.data.today,
+        milestones: g.milestones.map(forClaude),
+        overdue: g.overdue.map(forClaude),
+        this_week: g.thisWeek.map(forClaude),
+        later: g.later.map(forClaude),
+        no_date: g.undated.map(forClaude),
+        projects: loaded.data.projects.map((p) => ({ project_gid: p.gid, name: p.name })),
+        page: page(base),
+      });
+    },
+  },
+  {
+    name: "add_work_task",
+    title: "Add a work Asana task",
+    description:
+      "Adds a task or milestone to the owner's job Asana, assigned to them. It goes into one of the projects list_work_tasks offers, or to their My Tasks when none is given. Confirm the name and day with the owner first: it is visible to their colleagues.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", minLength: 1, maxLength: NAME_MAX, description: "What it is, in a line." },
+        kind: { type: "string", enum: ["task", "milestone"], description: "A task (the default) or a milestone." },
+        due_on: { ...DAY, description: "The day it is due, YYYY-MM-DD. Leave out for none." },
+        notes: { type: "string", maxLength: NOTES_MAX, description: "A description, if one helps." },
+        project_gid: {
+          type: "string",
+          pattern: "^\\d+$",
+          description: "A project_gid from list_work_tasks. Leave out for My Tasks only.",
+        },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    async run(args: Json, { base }) {
+      return answer(
+        await ops.addWork({
+          name: args.name,
+          kind: args.kind,
+          dueOn: args.due_on,
+          notes: args.notes,
+          projectGid: args.project_gid,
+        }),
+        base,
+      );
+    },
+  },
+  {
+    name: "update_work_task",
+    title: "Change a work Asana task",
+    description:
+      "Changes one of the owner's tasks or milestones in their job Asana: renames it, moves its due day (null clears it), or marks it done or open again. Only work assigned to the owner can be changed.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        gid: { type: "string", pattern: "^\\d+$", description: "The task's gid, from list_work_tasks." },
+        name: { type: "string", minLength: 1, maxLength: NAME_MAX, description: "A new name." },
+        due_on: { anyOf: [DAY, { type: "null" }], description: "The new due day, YYYY-MM-DD, or null for none." },
+        completed: { type: "boolean", description: "true marks it done, false opens it again." },
+      },
+      required: ["gid"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    async run(args: Json, { base }) {
+      return answer(
+        await ops.updateWork(args.gid, { name: args.name, dueOn: args.due_on, completed: args.completed }),
+        base,
+      );
+    },
+  },
+];

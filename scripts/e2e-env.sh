@@ -31,6 +31,12 @@ export ANTHROPIC_BASE_URL="http://localhost:3198"
 export ANTHROPIC_API_KEY="e2e-made-up-key"
 # The made-up careers and advert pages the same server serves (e2e/fake-claude/*.mjs).
 export JOB_PAGES_TEST_ORIGIN="http://localhost:3198"
+# The work Asana: the made-up one that Playwright starts (e2e/fake-asana-work.mjs).
+export WORK_ASANA_BASE_URL="http://localhost:3197"
+export WORK_ASANA_TOKEN="e2e-made-up-work-token"
+export WORK_ASANA_WORKSPACE_GID="8001"
+# 9002 is in another workspace, so the portal must leave it out.
+export WORK_ASANA_PROJECTS="9001,9002"
 # The scheduled sync's two secrets, made up for the suite.
 export CRON_SECRET="e2e-made-up-cron-secret"
 export MONEY_SYNC_KEY="e2e-made-up-sync-key"
