@@ -10,6 +10,7 @@ const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 
 export type ListedTool = {
   name: string;
+  description?: string;
   inputSchema: Record<string, unknown>;
   annotations: Record<string, unknown>;
 };
@@ -18,7 +19,12 @@ export type ListedTool = {
 export type ToolAnswer = { isError: boolean; text: string };
 
 type Rpc = {
-  result?: { tools?: ListedTool[]; content?: { type: string; text: string }[]; isError?: boolean };
+  result?: {
+    instructions?: string;
+    tools?: ListedTool[];
+    content?: { type: string; text: string }[];
+    isError?: boolean;
+  };
   error?: { code: number; message: string };
 };
 
@@ -68,6 +74,15 @@ export async function connectClaude(page: Page, request: APIRequestContext) {
   };
 
   return {
+    /** The instructions Claude is given when it connects. */
+    async instructions(): Promise<string> {
+      const { result } = await rpc("initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "e2e", version: "1" },
+      });
+      return result?.instructions ?? "";
+    },
     /** Every tool, as Claude is told about it. */
     async tools(): Promise<ListedTool[]> {
       return (await rpc("tools/list")).result?.tools ?? [];
