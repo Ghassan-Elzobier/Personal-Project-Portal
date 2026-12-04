@@ -4,7 +4,9 @@
 // task, a project and its sections, a project's tasks, and creating, changing and
 // moving a task. Its tasks include one assigned to someone else and one in another
 // workspace, which the portal must never show or change, and a colleague's
-// milestone, which the timeline shows read only. POST /__reset puts every task back as it started. Playwright starts it
+// milestone, which the timeline shows read only. POST /__lost_project puts a project Asana won't open (moved,
+// deleted or no longer shared) in the portfolio, and POST /__closed_workspace closes the workspace's task list to the
+// token, as Asana answers then. POST /__reset puts every task back as it started. Playwright starts it
 // beside the app (playwright.config.ts), and scripts/e2e-env.sh points the app at it.
 import { createServer } from "node:http";
 
@@ -28,6 +30,10 @@ const PORTFOLIO = { gid: "9500", name: "Example Portfolio", workspace: { gid: WO
 let portfolioItems = [];
 // Set by POST /__no_portfolio: portfolios answer as on a plan without them.
 let portfolioGone = false;
+// A project in the portfolio that Asana won't open any more: every read of it answers 404 (POST /__lost_project).
+const LOST_PROJECT = "9009";
+// Set by POST /__closed_workspace: the owner's task list in the workspace answers 403.
+let workspaceClosed = false;
 
 const SECTIONS = {
   9101: { gid: "9101", name: "Example To do", project: { gid: "9001" } },
@@ -81,6 +87,7 @@ let next = 6100;
 const reset = () => {
   portfolioItems = ["9001"];
   portfolioGone = false;
+  workspaceClosed = false;
   tasks = START.map((t) => ({
     project: "9001",
     section: "9101",
@@ -164,6 +171,14 @@ createServer(async (req, res) => {
     portfolioGone = true;
     return send(res, 204);
   }
+  if (req.method === "POST" && url.pathname === "/__lost_project") {
+    if (!portfolioItems.includes(LOST_PROJECT)) portfolioItems.push(LOST_PROJECT);
+    return send(res, 204);
+  }
+  if (req.method === "POST" && url.pathname === "/__closed_workspace") {
+    workspaceClosed = true;
+    return send(res, 204);
+  }
   if (req.method === "GET" && url.pathname === "/__portfolio") return send(res, 200, { items: portfolioItems });
   if (req.headers.authorization !== `Bearer ${TOKEN}`)
     return send(res, 401, { errors: [{ message: "Not Authorized" }] });
@@ -216,6 +231,7 @@ createServer(async (req, res) => {
     return send(res, 200, { data: list.map(shape), next_page: null });
   }
   if (req.method === "GET" && url.pathname === "/tasks") {
+    if (workspaceClosed) return send(res, 403, { errors: [{ message: "Forbidden" }] });
     const assignee = url.searchParams.get("assignee") === "me" ? ME : url.searchParams.get("assignee");
     const workspace = url.searchParams.get("workspace");
     if (!assignee || !workspace) return send(res, 400, { errors: [{ message: "assignee and workspace" }] });
