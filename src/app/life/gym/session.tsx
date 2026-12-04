@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
 import { DRAWING_CREDIT, type Demo } from "@/lib/life/gym/media";
+import { nextKg } from "@/lib/life/gym/next-kg";
 import { nextSet, setLabel, setRows } from "@/lib/life/gym/next-set";
 import { toast } from "@/components/toaster";
 import { gymSession, logSet } from "../actions";
@@ -122,7 +123,7 @@ export function SessionLogger({
   const nextLabel =
     next && nextItem
       ? setLabel(nextItem, next.position, {
-          kg: suggestKg(nextItem, next.position, logged),
+          kg: nextKg(nextItem, next.position, loggedOf(nextItem, logged)).kg,
           reps: (nextItem.target[next.position - 1] ?? { reps: nextItem.range[0] }).reps,
         })
       : null;
@@ -285,6 +286,11 @@ function Exercise({
     item.logged.map((l) => l.position),
     shown,
   );
+  // Each set's suggested weight follows the sets ticked before it; the reason shows
+  // once, on the first set still to do that it changes.
+  const today = loggedOf(item, logged);
+  const suggestions = Array.from({ length: positions }, (_, i) => nextKg(item, i + 1, today));
+  const reasonAt = suggestions.findIndex((s, i) => s.why !== null && !today.has(i + 1)) + 1;
   const range = item.range[0] === item.range[1] ? `${item.range[0]}` : `${item.range[0]}–${item.range[1]}`;
   const unitLabel = item.unit === "reps" ? "reps" : item.unit;
   return (
@@ -351,7 +357,8 @@ function Exercise({
             item={item}
             position={pos}
             target={item.target[pos - 1] ?? item.target[item.target.length - 1] ?? { kg: null, reps: item.range[0] }}
-            suggest={suggestKg(item, pos, logged)}
+            suggest={suggestions[pos - 1].kg}
+            why={pos === reasonAt ? suggestions[pos - 1].why : null}
             logged={logged[`${item.key}:${pos}`]}
             onSave={onSave}
             isNext={pos === next}
@@ -383,20 +390,14 @@ function summary(t: Timing): string {
   return `${about} with every extra, inside your ${t.budget}.`;
 }
 
-/**
- * A weight for a set with no target yet: the set before it, or 90% of the top
- * set for back-offs (rounded down). So after the first set, the rest fill in.
- */
-function suggestKg(item: ItemView, position: number, logged: Logged): number | null {
-  if (item.target[position - 1]?.kg != null) return item.target[position - 1].kg;
-  for (let p = position - 1; p >= 1; p--) {
-    const prev = logged[`${item.key}:${p}`]?.kg;
-    if (prev == null) continue;
-    if (item.scheme === "top-backoff" && p === 1)
-      return item.step ? Math.floor((prev * 0.9) / item.step) * item.step : prev;
-    return prev;
+/** Today's ticked sets of one exercise, by set number. */
+function loggedOf(item: ItemView, logged: Logged): Map<number, Logged[string]> {
+  const mine = new Map<number, Logged[string]>();
+  for (const [id, set] of Object.entries(logged)) {
+    const [key, position] = id.split(":");
+    if (key === item.key) mine.set(Number(position), set);
   }
-  return null;
+  return mine;
 }
 
 /**
@@ -479,6 +480,7 @@ function SetRow({
   position,
   target,
   suggest,
+  why,
   logged,
   onSave,
   isNext,
@@ -487,6 +489,8 @@ function SetRow({
   position: number;
   target: { kg: number | null; reps: number };
   suggest: number | null;
+  /** Why the suggested weight moved from the set before, when it did. */
+  why: string | null;
   logged?: Logged[string];
   onSave: (item: ItemView, position: number, value: Logged[string] | null) => void;
   /** The set the session comes to next: marked, so it is easy to find after a jump. */
@@ -602,6 +606,11 @@ function SetRow({
       >
         ✓
       </button>
+      {why && typed === null && !done && (
+        <p className={`w-full pl-8 text-xs ${why.startsWith("Easier") ? "text-mint" : "text-sand"}`} role="status">
+          {why}
+        </p>
+      )}
     </li>
   );
 }

@@ -149,6 +149,12 @@ select optgroup {
   @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl transition active:scale-95;
 }
 
+/* A small grey link or button beside a card's title ("Open schedule", "Pick again").
+   44 px tall for a thumb; the negative margin keeps the row at the text's height. */
+@utility card-action {
+  @apply -my-3 inline-flex min-h-11 cursor-pointer items-center text-sm text-muted transition-colors hover:text-white;
+}
+
 /* Native dialogs as bottom sheets on phones, centred on wider screens. */
 dialog.sheet {
   @apply m-0 mt-auto max-h-[85dvh] w-full max-w-none overflow-y-auto rounded-t-3xl bg-pine p-5 text-white shadow-2xl ring-1 ring-white/10 sm:m-auto sm:max-w-lg sm:rounded-3xl;

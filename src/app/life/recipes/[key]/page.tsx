@@ -56,7 +56,7 @@ export default async function RecipePage({
   return (
     <article className="space-y-6">
       <p>
-        <Link href="/life/recipes" className="text-sm text-muted hover:text-white">
+        <Link href="/life/recipes" className="card-action">
           ← Recipes
         </Link>
       </p>

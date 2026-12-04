@@ -47,9 +47,11 @@ export function HubCard({ hub, roadmap, today }: { hub: Hub; roadmap: Roadmap; t
         ) : (
           <p className="text-sm text-body">Every phase is done.</p>
         )}
-        <Link href="/study" className="block text-sm text-muted hover:text-white">
-          Open the roadmap
-        </Link>
+        <p className="flex">
+          <Link href="/study" className="card-action">
+            Open the roadmap
+          </Link>
+        </p>
       </div>
 
       <div className="space-y-2 card">
@@ -92,9 +94,11 @@ export function HubCard({ hub, roadmap, today }: { hub: Hub; roadmap: Roadmap; t
             <span className="text-muted">, required by {plural(hub.nextSkill.must, "role", "roles")}.</span>
           </p>
         )}
-        <Link href="/jobs?view=skills" className="block text-sm text-muted hover:text-white">
-          See skills against the market
-        </Link>
+        <p className="flex">
+          <Link href="/jobs?view=skills" className="card-action">
+            See skills against the market
+          </Link>
+        </p>
       </div>
 
       <div className="space-y-2 card">
@@ -139,9 +143,11 @@ export function HubCard({ hub, roadmap, today }: { hub: Hub; roadmap: Roadmap; t
         {hub.failing > 0 && (
           <p className="text-sm text-coral">{plural(hub.failing, "feed", "feeds")} could not be read last time.</p>
         )}
-        <Link href="/jobs?view=applications" className="block text-sm text-muted hover:text-white">
-          Open applications
-        </Link>
+        <p className="flex">
+          <Link href="/jobs?view=applications" className="card-action">
+            Open applications
+          </Link>
+        </p>
       </div>
     </section>
   );

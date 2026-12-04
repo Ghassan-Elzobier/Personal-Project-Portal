@@ -292,7 +292,7 @@ async function OwnerHome() {
           <section aria-labelledby="focus-title" className="min-w-0">
             <SectionTitle
               action={
-                <Link href="/log" className="text-sm text-muted hover:text-white">
+                <Link href="/log" className="card-action">
                   Log a session
                 </Link>
               }
@@ -345,7 +345,7 @@ function TodosDue({ todos, today }: { todos: Todo[]; today: string }) {
     <section aria-labelledby="todos-title" className="card-life">
       <SectionTitle
         action={
-          <Link href="/life/todos" className="text-sm text-muted hover:text-white">
+          <Link href="/life/todos" className="card-action">
             All to-dos
           </Link>
         }

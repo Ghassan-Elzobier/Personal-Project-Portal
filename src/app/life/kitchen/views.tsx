@@ -675,7 +675,7 @@ export function DoneTrips({
             </div>
             <ActionButton
               action={() => undoTrip(start, t.id)}
-              className="shrink-0 text-sm text-muted hover:text-white"
+              className="card-action shrink-0"
               confirm={`Take ${t.title} back out of the kitchen?`}
               done="Undone."
             >

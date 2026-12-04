@@ -133,7 +133,7 @@ export function YourDay({ date, day, now, error }: { date: string; day: Day; now
         <h2 id="day-title" className="text-lg font-semibold">
           Your day
         </h2>
-        <Link href="/schedule" className="text-sm text-muted hover:text-white">
+        <Link href="/schedule" className="card-action">
           Open schedule
         </Link>
         {day.summary && <p className="w-full text-xs text-muted tabular-nums">{day.summary}</p>}
