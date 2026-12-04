@@ -286,6 +286,19 @@ export function projectsMissingFrom(items: WorkItem[], inPortfolio: string[], sk
   return missing;
 }
 
+/**
+ * What to say about allowed projects Asana would not open (moved, deleted or no
+ * longer shared with the owner), which a read leaves out rather than stopping at;
+ * null when there are none. By gid only: Asana won't say their names.
+ */
+export function leftOutNote(gids: string[]): string | null {
+  if (gids.length === 0) return null;
+  const named = gids.map((gid) => `'${gid}'`).join(", ");
+  return gids.length === 1
+    ? `Asana would not open project ${named}, so it is left out. It may have been moved, deleted or no longer shared with you: take it out of your portfolio or WORK_ASANA_PROJECTS.`
+    : `Asana would not open projects ${named}, so they are left out. They may have been moved, deleted or no longer shared with you: take them out of your portfolio or WORK_ASANA_PROJECTS.`;
+}
+
 /** Why a portfolio can't be the owner's, or null when it can: in the work workspace, and not public. */
 export function portfolioProblem(
   portfolio: { workspace?: { gid?: unknown } | null; public?: unknown },

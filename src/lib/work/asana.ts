@@ -75,8 +75,11 @@ export type WorkTracker = {
   listMine(): Promise<WorkItem[]>;
   /** Colleagues' open milestones in the allowed projects, read only, for the timeline. */
   projectMilestones(): Promise<WorkItem[]>;
-  /** The projects new work may go into, with their sections. */
-  projects(): Promise<WorkProject[]>;
+  /**
+   * The projects new work may go into, with their sections, and the allowed ones
+   * Asana would not open (moved, deleted or no longer shared), by gid.
+   */
+  projects(): Promise<{ projects: WorkProject[]; leftOut: string[] }>;
   add(input: NewWork): Promise<WorkItem>;
   update(gid: string, change: WorkChange): Promise<WorkItem>;
   /**
@@ -206,6 +209,15 @@ async function openTasks(filter: Record<string, string>): Promise<AsanaWorkTask[
 
 const NOT_ALLOWED = "New work can only go into the projects set up for the portal.";
 
+/** Asana's answer for something the token can't open: forbidden, or not found. */
+const noAccess = (e: unknown): e is WorkAsanaError => e instanceof WorkAsanaError && [403, 404].includes(e.status);
+
+const WORKSPACE_CLOSED =
+  "Asana won't show your tasks in the work workspace. Check that the token's account is still a member of it, and that WORK_ASANA_WORKSPACE_GID is its gid.";
+
+/** Marks an allowed project Asana would not open, so projects() can name it. */
+const LEFT_OUT = "left out";
+
 /** The owner's private project, checked live to be in the work workspace and private. Null when unset. */
 async function myProject(workspace: string): Promise<{ gid: string; name: string } | null> {
   const gid = workAsanaMyProjectGid();
@@ -296,7 +308,14 @@ export const asanaTracker: WorkTracker = {
   async listMine() {
     const { workspace } = settings();
     const owner = await me();
-    const tasks = await openTasks({ assignee: "me", workspace });
+    let tasks: AsanaWorkTask[];
+    try {
+      tasks = await openTasks({ assignee: "me", workspace });
+    } catch (e) {
+      // The token can't see the workspace's tasks at all: say so, rather than "not in your work Asana".
+      if (noAccess(e)) throw new WorkAsanaError(WORKSPACE_CLOSED, e.status);
+      throw e;
+    }
     return tasks.map((t) => fromAsana(t, owner, workspace)).filter((i): i is WorkItem => i !== null);
   },
 
@@ -310,7 +329,14 @@ export const asanaTracker: WorkTracker = {
       } catch {
         continue; // Not in the work workspace: left out, never read.
       }
-      for (const task of await openTasks({ project: gid })) {
+      let tasks: AsanaWorkTask[];
+      try {
+        tasks = await openTasks({ project: gid });
+      } catch (e) {
+        if (noAccess(e)) continue; // Asana won't open its tasks: left out, as projects() says.
+        throw e;
+      }
+      for (const task of tasks) {
         const item = projectMilestone(task, owner, workspace);
         if (item) found.set(item.gid, item);
       }
@@ -322,23 +348,32 @@ export const asanaTracker: WorkTracker = {
     const { workspace } = settings();
     const allowed = await allowedGids(workspace);
     const found = await Promise.all(
-      allowed.map(async (gid) => {
-        const p = await call<{ gid?: unknown; name?: unknown; workspace?: { gid?: unknown } }>(
-          `/projects/${gid}?opt_fields=name,workspace.gid`,
-        );
-        // A project from another workspace is left out, so a mistyped gid can't open a door.
-        if (p.workspace?.gid !== workspace || !isGid(p.gid) || typeof p.name !== "string") return null;
-        const sections = await call<{ gid?: unknown; name?: unknown }[]>(`/projects/${gid}/sections?opt_fields=name`);
-        return {
-          gid: p.gid,
-          name: p.name,
-          sections: sections.filter(
-            (x): x is WorkSection => isGid(x.gid) && typeof x.name === "string" && x.name !== "",
-          ),
-        };
+      allowed.map(async (gid): Promise<WorkProject | typeof LEFT_OUT | null> => {
+        try {
+          const p = await call<{ gid?: unknown; name?: unknown; workspace?: { gid?: unknown } }>(
+            `/projects/${gid}?opt_fields=name,workspace.gid`,
+          );
+          // A project from another workspace is left out, so a mistyped gid can't open a door.
+          if (p.workspace?.gid !== workspace || !isGid(p.gid) || typeof p.name !== "string") return null;
+          const sections = await call<{ gid?: unknown; name?: unknown }[]>(`/projects/${gid}/sections?opt_fields=name`);
+          return {
+            gid: p.gid,
+            name: p.name,
+            sections: sections.filter(
+              (x): x is WorkSection => isGid(x.gid) && typeof x.name === "string" && x.name !== "",
+            ),
+          };
+        } catch (e) {
+          // Moved, deleted or no longer shared: left out and named, so one lost project never stops the read.
+          if (noAccess(e)) return LEFT_OUT;
+          throw e;
+        }
       }),
     );
-    return found.filter((p): p is WorkProject => p !== null);
+    return {
+      projects: found.filter((p): p is WorkProject => p !== null && p !== LEFT_OUT),
+      leftOut: allowed.filter((_, i) => found[i] === LEFT_OUT),
+    };
   },
 
   async add(input) {

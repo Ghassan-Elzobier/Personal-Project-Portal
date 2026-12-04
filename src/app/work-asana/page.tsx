@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireOwner } from "@/lib/auth/access";
 import { loadWork } from "@/lib/work/operations";
-import { groupByPlace, groupWork, type WorkItem, type WorkProject } from "@/lib/work/work";
+import { groupByPlace, groupWork, leftOutNote, type WorkItem, type WorkProject } from "@/lib/work/work";
 import { Chip, DueDate, Empty, ErrorNote, PageHeader, SectionTitle, ToggleChip } from "@/components/ui";
 import { shortDate } from "@/lib/dates/week";
 import { AddWork, GatherButton, ItemControls } from "./parts";
@@ -61,7 +61,8 @@ export default async function WorkAsanaPage({
     );
   }
 
-  const { items, milestones, projects, today, gathered, privateProject } = loaded.data;
+  const { items, milestones, projects, leftOut, today, gathered, privateProject } = loaded.data;
+  const leftOutMessage = leftOutNote(leftOut);
   const switcher = (
     <nav aria-label="Views" className="flex flex-wrap gap-2">
       {VIEWS.map((v) => (
@@ -77,6 +78,7 @@ export default async function WorkAsanaPage({
       <div className="space-y-4">
         {header}
         {switcher}
+        {leftOutMessage && <ErrorNote title="Projects left out" message={leftOutMessage} />}
         {gathered && "error" in gathered && <ErrorNote title="Not gathered" message={gathered.error} />}
         {gathered && !("error" in gathered) && gathered.portfolioError && (
           <ErrorNote title="Portfolio not filled" message={gathered.portfolioError} />

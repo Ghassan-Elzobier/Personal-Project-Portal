@@ -37,6 +37,8 @@ export type WorkData = {
   /** Colleagues' milestones in the allowed projects, read only, for the timeline. */
   milestones: WorkItem[];
   projects: WorkProject[];
+  /** Allowed projects Asana would not open, by gid: left out of the read, and named. */
+  leftOut: string[];
   today: string;
   /** The owner's private project, which mirrors their work: views leave it out where the work has another place. */
   privateProject: string | null;
@@ -61,7 +63,7 @@ export async function loadWork(): Promise<
 > {
   if (!workAsanaConfigured()) return { configured: false };
   try {
-    const [listed, milestones, projects] = await Promise.all([
+    const [listed, milestones, { projects, leftOut }] = await Promise.all([
       tracker.listMine(),
       tracker.projectMilestones(),
       tracker.projects(),
@@ -72,6 +74,7 @@ export async function loadWork(): Promise<
         items,
         milestones,
         projects,
+        leftOut,
         gathered,
         privateProject: workAsanaMyProjectGid(),
         today: dateIn(now(), timeZone()),
