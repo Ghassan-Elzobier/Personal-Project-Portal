@@ -66,6 +66,12 @@ own token, so the two never mix.
    the page says the portfolio could not be read.
 8. Redeploy.
 
+A project Asana won't open any more (moved, deleted or no longer shared with
+you) is left out and named by its gid under **Projects left out**; the rest of
+your work still shows. Take it out of your portfolio or `WORK_ASANA_PROJECTS`.
+If Asana won't show your tasks in the work workspace at all, the page says so:
+check that the token's account is still a member of it.
+
 Only tasks assigned to the token's owner, in that workspace, are ever changed:
 every change reads the task first and refuses anything else. The one wider read,
 by the owner's choice: the Timeline view also shows colleagues' open milestones
