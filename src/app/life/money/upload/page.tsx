@@ -14,7 +14,7 @@ export default async function UploadPage() {
   return (
     <div className="space-y-6">
       <p>
-        <Link href="/life/money" className="text-sm text-muted hover:text-white">
+        <Link href="/life/money" className="card-action">
           ← Money
         </Link>
       </p>

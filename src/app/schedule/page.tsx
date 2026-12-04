@@ -120,10 +120,7 @@ export default async function SchedulePage({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {googleReady && (data.hiddenInvites > 0 || showInvites) && (
-            <Link
-              href={`/schedule?week=${week.start}${showInvites ? "" : "&invites=show"}`}
-              className="text-sm text-muted hover:text-white"
-            >
+            <Link href={`/schedule?week=${week.start}${showInvites ? "" : "&invites=show"}`} className="card-action">
               {showInvites
                 ? "Hide invites I haven't accepted"
                 : `${data.hiddenInvites} unanswered ${data.hiddenInvites === 1 ? "invite" : "invites"} hidden · Show`}

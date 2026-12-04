@@ -30,7 +30,7 @@ export default async function CookPage({ searchParams }: { searchParams: Promise
   const cooks = (v.plan?.cooks ?? []).filter((c) => c.date === day && (at === null || c.start === at));
   const back = (
     <p>
-      <Link href="/life/kitchen?tab=fridge" className="text-sm text-muted hover:text-white">
+      <Link href="/life/kitchen?tab=fridge" className="card-action">
         ← Kitchen
       </Link>
     </p>
