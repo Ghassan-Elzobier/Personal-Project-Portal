@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import {
   workAsanaBase,
   workAsanaMyProjectGid,
@@ -254,15 +255,36 @@ async function myPortfolio(workspace: string): Promise<{ gid: string; name: stri
   return { gid, name: typeof p.name === "string" ? p.name : "your portfolio", projects };
 }
 
-/** The portfolio, or why it could not be read, so its failure never stops the rest. */
-async function portfolioOrError(
-  workspace: string,
-): Promise<{ portfolio: Awaited<ReturnType<typeof myPortfolio>>; error: string | null }> {
-  try {
-    return { portfolio: await myPortfolio(workspace), error: null };
-  } catch (e) {
-    return { portfolio: null, error: portfolioMessage(e) };
-  }
+/**
+ * The portfolio, or why it could not be read, so its failure never stops the rest.
+ * Read once per request (React.cache, never shared between requests): the page's
+ * read asks for it in projects(), the milestones and gather.
+ */
+const portfolioOrError = cache(
+  async (workspace: string): Promise<{ portfolio: Awaited<ReturnType<typeof myPortfolio>>; error: string | null }> => {
+    try {
+      return { portfolio: await myPortfolio(workspace), error: null };
+    } catch (e) {
+      return { portfolio: null, error: portfolioMessage(e) };
+    }
+  },
+);
+
+/** At most this many project reads at once, as Asana advises. */
+const AT_ONCE = 10;
+
+/** Runs `run` on each of `list`, at most AT_ONCE at a time, answers in order. */
+async function eachAtMost<T, R>(list: T[], run: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(list.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < list.length) {
+      const i = next++;
+      out[i] = await run(list[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, list.length) }, worker));
+  return out;
 }
 
 /**
@@ -321,25 +343,24 @@ export const asanaTracker: WorkTracker = {
 
   async projectMilestones() {
     const { workspace } = settings();
-    const owner = await me();
-    const found = new Map<string, WorkItem>();
-    for (const gid of await allowedGids(workspace)) {
+    const [owner, allowed] = await Promise.all([me(), allowedGids(workspace)]);
+    const read = await eachAtMost(allowed, async (gid): Promise<AsanaWorkTask[]> => {
       try {
         await allowedProject(gid, workspace);
       } catch {
-        continue; // Not in the work workspace: left out, never read.
+        return []; // Not in the work workspace: left out, never read.
       }
-      let tasks: AsanaWorkTask[];
       try {
-        tasks = await openTasks({ project: gid });
+        return await openTasks({ project: gid });
       } catch (e) {
-        if (noAccess(e)) continue; // Asana won't open its tasks: left out, as projects() says.
+        if (noAccess(e)) return []; // Asana won't open its tasks: left out, as projects() says.
         throw e;
       }
-      for (const task of tasks) {
-        const item = projectMilestone(task, owner, workspace);
-        if (item) found.set(item.gid, item);
-      }
+    });
+    const found = new Map<string, WorkItem>();
+    for (const task of read.flat()) {
+      const item = projectMilestone(task, owner, workspace);
+      if (item) found.set(item.gid, item);
     }
     return [...found.values()];
   },
