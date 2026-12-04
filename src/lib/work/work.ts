@@ -146,6 +146,16 @@ export function groupWork(items: WorkItem[], today: string): WorkGroups {
   };
 }
 
+/**
+ * The owner's open work that needs them now: their own tasks and milestones, not
+ * done, due on or before tomorrow (late ones included), earliest first. Today
+ * shows these in Needs attention.
+ */
+export function dueWork(items: WorkItem[], today: string): WorkItem[] {
+  const tomorrow = addDays(today, 1);
+  return items.filter((i) => i.mine && !i.completed && i.dueOn !== null && i.dueOn <= tomorrow).sort(byDue);
+}
+
 /** A name to write to Asana: trimmed, on one line, and not empty or too long. */
 export function cleanName(value: unknown): string | null {
   if (typeof value !== "string") return null;

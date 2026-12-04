@@ -4,7 +4,7 @@ import { timeZone, workAsanaMyProjectGid } from "../config/env";
 import { now } from "../dates/clock";
 import { dateIn, isDay } from "../dates/week";
 import { asanaTracker, workAsanaConfigured, WorkAsanaError, type Gathered, type WorkTracker } from "./asana";
-import { cleanName, cleanNotes, datesProblem, isGid, type WorkItem, type WorkProject } from "./work";
+import { cleanName, cleanNotes, datesProblem, dueWork, isGid, type WorkItem, type WorkProject } from "./work";
 
 // Every read and change of the work Asana, shared by the Work Asana page's actions
 // and Claude's tools (./connector.ts), so a button and a tool can never allow
@@ -83,6 +83,32 @@ export async function loadWork(): Promise<
     };
   } catch (e) {
     return { error: message(e, "Your work Asana could not be read. Try again in a minute.") };
+  }
+}
+
+/** How long Today waits for the work Asana before leaving its lines out. */
+const DUE_WAIT_MS = 3000;
+
+/**
+ * The owner's open work that is late or due by tomorrow, for Today: one light read
+ * (who am I, then my open tasks), never a gather, so Today never writes to Asana.
+ * Null when the work Asana is not set up, fails or takes over 3 s; never throws, so
+ * Today leaves the lines out and /work-asana says why.
+ */
+export async function loadWorkDue(): Promise<WorkItem[] | null> {
+  if (!workAsanaConfigured()) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), DUE_WAIT_MS);
+  });
+  const read = tracker.listMine().then(
+    (items) => dueWork(items, dateIn(now(), timeZone())),
+    () => null,
+  );
+  try {
+    return await Promise.race([read, late]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
