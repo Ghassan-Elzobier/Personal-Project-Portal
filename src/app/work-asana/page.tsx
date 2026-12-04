@@ -32,8 +32,10 @@ export default async function WorkAsanaPage({
   searchParams: Promise<{ view?: string; from?: string }>;
 }) {
   await requireOwner();
-  const [{ view: asked, from }, loaded] = await Promise.all([searchParams, loadWork()]);
+  const { view: asked, from } = await searchParams;
   const view: View = VIEWS.some((v) => v.key === asked) ? (asked as View) : "list";
+  // Only the timeline shows colleagues' milestones, and they take a read of every allowed project.
+  const loaded = await loadWork({ milestones: view === "timeline" });
   const header = (
     <PageHeader eyebrow="Work" title="Work Asana">
       Your open tasks and milestones from your job&apos;s Asana, read live. Changes here go straight to Asana. Only work
