@@ -42,8 +42,12 @@ import { dueSoon, type Todo } from "@/lib/life/todos/todos";
 import { TodoRow } from "@/components/todos";
 import { loadClients } from "@/lib/clients/operations";
 import { dueMilestones } from "@/lib/clients/clients";
+import { loadWorkDue } from "@/lib/work/operations";
 
 export const dynamic = "force-dynamic";
+
+/** At most this many work Asana lines in Needs attention; the rest are counted in one more. */
+const WORK_LINES = 3;
 
 type Attention = { text: string; href?: string; tone: "coral" | "sand" | "aqua" };
 
@@ -70,7 +74,7 @@ async function OwnerHome() {
   // Never left unhandled: when Study fails the board is dropped below, and Study reports it.
   boardLoad?.catch(() => {});
 
-  const [perProject, comments, schedule, study, overview, board, life, money, target, todos, clients] =
+  const [perProject, comments, schedule, study, overview, board, life, money, target, todos, clients, workDue] =
     await Promise.all([
       Promise.all(
         configured.map(async (p) => {
@@ -104,6 +108,8 @@ async function OwnerHome() {
       loadTodos(),
       // Never throws: when the clients can't be read, Today leaves their lines out and /clients says why.
       loadClients(),
+      // Never throws and waits 3 s at most: when the work Asana can't be read, Today leaves its lines out.
+      loadWorkDue(),
     ]);
   const hub = overview?.ok && board?.ok ? hubFrom(board.value, overview.value) : null;
 
@@ -156,6 +162,21 @@ async function OwnerHome() {
       text: `Client: ${d.milestone.title}, ${d.project}, ${when}.`,
       href: "/clients",
       tone: due < date ? "coral" : "sand",
+    });
+  }
+  // The owner's own work in their job's Asana that is late, or due today or tomorrow: three lines, then a count.
+  const work = workDue ?? [];
+  for (const w of work.slice(0, WORK_LINES)) {
+    const due = w.dueOn!;
+    const when = due < date ? `overdue since ${shortDate(due)}` : due === date ? "due today" : "due tomorrow";
+    attention.push({ text: `Work: ${w.name}, ${when}.`, href: "/work-asana", tone: due < date ? "coral" : "sand" });
+  }
+  if (work.length > WORK_LINES) {
+    const more = work.length - WORK_LINES;
+    attention.push({
+      text: `And ${more} more work ${more === 1 ? "task" : "tasks"} due.`,
+      href: "/work-asana",
+      tone: work.slice(WORK_LINES).some((w) => w.dueOn! < date) ? "coral" : "sand",
     });
   }
   // One quiet line for all of them: a role in progress with no dated next step never shows above.
