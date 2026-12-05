@@ -26,6 +26,7 @@ import {
   allowanceFrom,
   billedCategories,
   EARLY_PAY_DAYS,
+  essentialMonthly,
   fixedMonthly,
   nextPayday,
   paidEarly,
@@ -383,6 +384,25 @@ export type Suggested = {
   merchantKey: string | null;
 };
 
+/** Only bills Money found: a regular cost's made-up bill (negative id) is a goal already. */
+const goalBills = (data: BudgetData) => (data.bills ?? []).filter((b) => b.status === "active" && b.id > 0);
+
+/**
+ * The essential outgoings a month behind the suggested emergency fund, in pence: the
+ * bills found, the bills categories no bill covers at their budget or typical month, and
+ * groceries and essentials at their budget or, with none set, their typical month.
+ */
+export function emergencyMonthly(data: BudgetData): number {
+  const bills = goalBills(data);
+  const billed = billedCategories(bills);
+  const essential = data.categories.reduce((s, c) => {
+    if (c.kind === "groceries" || c.kind === "essentials") return s + (essentialMonthly(c)?.pence ?? 0);
+    if (c.kind === "bills" && !billed.has(c.key)) return s + (fixedMonthly(c)?.pence ?? 0);
+    return s;
+  }, 0);
+  return bills.reduce((s, b) => s + yearlyPence(b), 0) / 12 + essential;
+}
+
 /**
  * Goals to start from, worked out from what Money knows: an emergency fund of three
  * months of essential outgoings (MoneyHelper's measure: the bills found, the bills
@@ -391,15 +411,8 @@ export type Suggested = {
  * in the account.
  */
 export function suggestGoals(data: BudgetData, today: string): Suggested[] {
-  // Only bills Money found: a regular cost's made-up bill (negative id) is a goal already.
-  const bills = (data.bills ?? []).filter((b) => b.status === "active" && b.id > 0);
-  const billed = billedCategories(bills);
-  const essential = data.categories.reduce((s, c) => {
-    if (c.kind === "groceries" || c.kind === "essentials") return s + (c.budgetPence ?? 0);
-    if (c.kind === "bills" && !billed.has(c.key)) return s + (fixedMonthly(c)?.pence ?? 0);
-    return s;
-  }, 0);
-  const monthly = bills.reduce((s, b) => s + yearlyPence(b), 0) / 12 + essential;
+  const bills = goalBills(data);
+  const monthly = emergencyMonthly(data);
   const out: Suggested[] = [];
   if (monthly > 0)
     out.push({
