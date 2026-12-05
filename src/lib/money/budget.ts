@@ -414,13 +414,30 @@ export type FixedMonthly = {
  * a person, energy with refunds: payments Money can't find as bills), counts at its
  * typical month, the median of what went out less refunds in the months it was paid.
  * Null when it counts nothing. The caller leaves out a category a bill found covers.
- * Safe-to-spend, the forecast, the payday share-out and the emergency fund all use it.
+ * Safe-to-spend, the forecast, the payday share-out and the emergency fund all use it
+ * (the emergency fund counts groceries and essentials with `essentialMonthly`).
  */
 export function fixedMonthly(c: BudgetCategory): FixedMonthly | null {
   if (!FIXED.has(c.kind)) return null;
   if (c.budgetPence !== null)
     return c.budgetPence > 0 ? { pence: c.budgetPence, source: "budget", paidMonths: 0 } : null;
   if (c.kind !== "bills") return null;
+  const paid = (c.months ?? []).filter((m) => m > 0);
+  if (paid.length < TYPICAL_MONTHS) return null;
+  return { pence: median(paid), source: "typical", paidMonths: paid.length };
+}
+
+/**
+ * What a groceries or essentials category costs a month, for the emergency fund: its
+ * budget when one is set (0 counts nothing), else its typical month, the median of the
+ * months it was paid in when that is at least 3 of the last 6 full ones (the rule
+ * `fixedMonthly` uses for bills). Null when it counts nothing. Only the emergency fund uses
+ * it: safe-to-spend, the forecast and the payday share-out keep these flexible.
+ */
+export function essentialMonthly(c: BudgetCategory): FixedMonthly | null {
+  if (c.kind !== "groceries" && c.kind !== "essentials") return null;
+  if (c.budgetPence !== null)
+    return c.budgetPence > 0 ? { pence: c.budgetPence, source: "budget", paidMonths: 0 } : null;
   const paid = (c.months ?? []).filter((m) => m > 0);
   if (paid.length < TYPICAL_MONTHS) return null;
   return { pence: median(paid), source: "typical", paidMonths: paid.length };

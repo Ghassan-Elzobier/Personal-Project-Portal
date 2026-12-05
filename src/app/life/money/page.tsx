@@ -8,6 +8,7 @@ import {
   addMonths,
   allocate,
   debtOrders,
+  emergencyMonthly,
   goalDates,
   payoff,
   suggestDebts,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/money/allocate";
 import {
   cyclePayday,
+  essentialMonthly,
   nextPayday,
   raiseAhead,
   savedNow,
@@ -994,6 +996,10 @@ function Goals({
   const plan = allocate(budget, payday);
   const share = (id: number) => plan?.shares.find((s) => s.id === id);
   const suggested = suggestGoals(budget, today);
+  // What the suggested emergency fund is three months of, and whether food and
+  // essentials count at their typical month (no budget set) or their budget.
+  const essentialsTypical = budget.categories.some((c) => essentialMonthly(c)?.source === "typical");
+  const fundBasis = `Three months of ${pounds(Math.round(emergencyMonthly(budget)))} a month: ${essentialsTypical ? "bills, plus groceries and essentials at their typical month" : "bills, groceries and essentials"}.`;
   const debtsFound = suggestDebts(budget);
   const debts = goals.filter((g) => g.kind === "debt");
   const moves = plan?.shares.filter((s) => s.pence > 0) ?? [];
@@ -1158,6 +1164,9 @@ function Goals({
                     {g.name}: {pounds(g.targetPence)}
                     {g.dueOn ? ` by ${dayMonth(g.dueOn)}` : ""},{" "}
                     {g.held === "account" ? "in the account" : "in a saver"}
+                    {g.name === "Emergency fund" && g.kind === "saving" && (
+                      <span className="block text-xs text-muted">{fundBasis}</span>
+                    )}
                   </li>
                 ))}
               </ul>
