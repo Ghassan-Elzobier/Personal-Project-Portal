@@ -240,6 +240,7 @@ export const TOOLS: Tool[] = [
           name: u.title,
           project: u.project,
           due_on: u.dueOn,
+          missed_on: u.missedOn,
           stage: u.stage,
         })),
         hidden_invites: s.hiddenInvites || undefined,
