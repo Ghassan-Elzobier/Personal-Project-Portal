@@ -15,6 +15,9 @@
 //      deleting one, or any other edit to a test file, needs the PR label
 //      "approved-test-change", which only the owner can add. Screenshots and
 //      pgTAP files need it for any change.
+//   4. A new migration never takes "today" from the database's own date
+//      (current_date, now()::date), which is UTC and blind to the portal's
+//      clock: src/lib/ci/database-dates.ts decides.
 //
 // Usage: node scripts/guard.mjs [base-ref]   (default origin/main)
 import { execFileSync } from "node:child_process";
@@ -131,6 +134,16 @@ if (skips.length && !labels().includes(LABEL)) {
       `Fix the app, or say in the PR description why the test is wrong.`,
   );
 }
+
+// 4. The database's date in a new migration
+import { newMigrationDates } from "../src/lib/ci/database-dates.ts";
+const sqlDates = newMigrationDates(changes, (path) => readFileSync(path, "utf8"));
+if (sqlDates.length)
+  failures.push(
+    `A new migration works out "today" from the database's own date, which is UTC and cannot see the portal's clock or the day the tests pin:\n${sqlDates.map((l) => `    ${l}`).join("\n")}\n  ` +
+      `Take the day from the caller instead (a p_today date argument, passed dateIn(now(), timeZone()) from src/lib/dates/clock.ts), ` +
+      `keeping coalesce(p_today, current_date) only as the fallback for the code still deployed.`,
+  );
 
 function labels() {
   const path = process.env.GITHUB_EVENT_PATH;
