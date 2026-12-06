@@ -153,3 +153,9 @@ export const listEvidence = () => rpc<StoredEvidence[]>("tracker_skill_evidence"
 export const addEvidence = (skill: string, level: number, note: string, url: string | null) =>
   rpc<void>("tracker_add_skill_evidence", { p_skill: skill, p_level: level, p_note: note, p_url: url });
 export const removeEvidence = (gid: string) => rpc<void>("tracker_delete_skill_evidence", { p_gid: gid });
+
+/** Who the owner knows at each employer, keyed by the employer's name lowercased and trimmed. */
+export const listContacts = () => rpc<{ employer: string; note: string }[]>("tracker_job_contacts");
+/** An empty note removes the employer's contact. */
+export const setContact = (company: string, note: string) =>
+  rpc<void>("tracker_set_job_contact", { p_company: company, p_note: note });

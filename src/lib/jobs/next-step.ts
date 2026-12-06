@@ -60,16 +60,25 @@ export const STEP_DAYS = { saved: 3, applied: 10, interview: 1, offer: 2 } as co
 /** The longest next action the tracker keeps. */
 const MAX_ACTION = 300;
 
+/** How a role is matched to its employer's contact: the name lowercased and trimmed, as load.ts groups roles. */
+export const employerKey = (company: string) => company.toLowerCase().trim();
+
+/** The step that asks a contact for a referral, so the pane can tell once it has been taken. */
+const REFERRAL = "about a referral";
+export const askedForReferral = (action: string) => action.toLowerCase().includes(REFERRAL);
+
 /**
  * The step a role in progress usually takes next, dated, for the owner to accept in one
  * tap; never filled in by itself. An interview names up to three must-haves the owner can
- * show evidence for (`Fit.showing`), so "what to show" reaches the plan. None for a role
- * not started or over.
+ * show evidence for (`Fit.showing`), so "what to show" reaches the plan. A saved role at
+ * an employer where the owner knows someone asks them first: a referral makes a hire more
+ * likely (Burks et al., QJE 2015). None for a role not started or over.
  */
 export function suggestedStep(
   stage: string,
   today: string,
   showing: string[] = [],
+  contact?: string | null,
 ): { next_action: string; next_action_on: string } | null {
   const step = (text: string, days: number) => ({
     next_action: text.length >= MAX_ACTION ? `${text.slice(0, MAX_ACTION - 2)}…` : text,
@@ -77,7 +86,7 @@ export function suggestedStep(
   });
   switch (stage) {
     case "saved":
-      return step("Apply", STEP_DAYS.saved);
+      return step(contact?.trim() ? `Ask ${contact.trim()} ${REFERRAL}` : "Apply", STEP_DAYS.saved);
     case "applied":
       return step("Follow up if no reply", STEP_DAYS.applied);
     case "interview": {

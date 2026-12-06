@@ -85,6 +85,7 @@ function RoleRow({ role, filters }: { role: RoleView; filters: Filters }) {
         {role.interest !== null && role.interest >= 2 && (
           <span className="text-lavender">{role.interest === 3 ? "Really want" : "Want"}</span>
         )}
+        {role.contact && <Chip tone="lilac">You know someone</Chip>}
         {SENIOR.has(role.seniority) && <Chip>{role.seniority === "lead" ? "Lead level" : "Senior"}</Chip>}
         {role.closed_at && <Chip tone="coral">No longer listed</Chip>}
         <BandChip band={role.fit.band} />
