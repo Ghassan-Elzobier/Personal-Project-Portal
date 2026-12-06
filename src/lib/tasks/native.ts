@@ -5,6 +5,8 @@ import { rpcAsCaller } from "../supabase/caller";
 import type { BenchmarkRow } from "../study/benchmarks";
 import type { SavedPace } from "../study/pace";
 import { now } from "@/lib/dates/clock";
+import { dateIn } from "@/lib/dates/week";
+import { timeZone } from "../config/env";
 import {
   AsanaError,
   filterNativeRows,
@@ -220,7 +222,13 @@ export async function importPlan(key: ProjectKey, plan: unknown): Promise<number
 }
 
 export async function setExercise(task: string, number: number, status: ExerciseRow["status"] | null): Promise<void> {
-  await rpc("tracker_set_exercise", { p_task: gidNumber(task), p_number: number, p_status: status });
+  // The day comes from the portal's clock, so a stuck exercise is due by the owner's calendar.
+  await rpc("tracker_set_exercise", {
+    p_task: gidNumber(task),
+    p_number: number,
+    p_status: status,
+    p_today: dateIn(now(), timeZone()),
+  });
 }
 
 export async function setExerciseCount(task: string, count: number | null): Promise<void> {

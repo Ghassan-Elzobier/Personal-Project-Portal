@@ -81,6 +81,7 @@ Rules that follow, enforced where a tool can:
 | Domain code never imports the connector or the portal layer. | Imports point down, so there are no cycles and each domain tests alone. | Yes |
 | No file-level import cycles. | Load order must not matter. | Yes (`import/no-cycle`) |
 | Server code gets "now" from `dates/clock.ts`. | Tests can pin the day; one place to reason about time zones. | Review |
+| A new migration takes "today" from its caller (`p_today`), never `current_date` or `now()::date`, except as the fallback `coalesce(p_today, current_date)`. | The database runs in UTC and cannot see the portal's clock or the suite's pinned day (#287, #311). | Yes (`npm run guard`, new migrations only) |
 | Server-only modules import `server-only`. | Secrets and service code never reach the browser bundle. | Build |
 | Access is decided in the database, by the RPCs. | The page, the connector and a direct API call all meet the same check. | pgTAP |
 

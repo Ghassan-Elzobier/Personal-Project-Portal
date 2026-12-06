@@ -1,4 +1,7 @@
 import "server-only";
+import { timeZone } from "../config/env";
+import { now } from "../dates/clock";
+import { dateIn } from "../dates/week";
 import { rpcAsCaller } from "../supabase/caller";
 import type { Plan } from "./plan";
 import type { NewReview } from "./reviews";
@@ -113,6 +116,8 @@ export const endSession = (session: string, status: "done" | "dropped", summary:
     p_status: status,
     p_summary: summary,
     p_reviews: reviews,
+    // Cards are due by the portal's clock, in the owner's time zone, not the database's date.
+    p_today: dateIn(now(), timeZone()),
   });
 
 export const readSession = (session: string) =>
