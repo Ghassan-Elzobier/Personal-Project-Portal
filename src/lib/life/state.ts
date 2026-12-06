@@ -780,3 +780,26 @@ export function placedMacros(p: Placement): { kcal: number; protein: number } | 
 }
 
 const portionCache = new Map<string, { kcal: number; protein: number }>();
+
+/**
+ * A batch week's one shop: the day it comes (the day it came, else the next delivery
+ * weekday within the week, else today) and its list from what the week still needs.
+ * The Kitchen page and Claude's get_kitchen both use this, so they never disagree.
+ * Null for a fresh week or a week with no plan (see `tripLists`).
+ */
+export function deliveryList(s: LifeState, v: WeekView): { day: string; lines: ListLine[] } | null {
+  const plan = v.plan;
+  if (!plan || plan.mode === "fresh") return null;
+  const weekday = s.profile.shopping.deliveryWeekday;
+  const day = plan.shop?.deliveredOn ?? (weekday !== null ? nextWeekday(s.today, weekday, plan.start) : s.today);
+  return { day, lines: buildList(remainingNeeds(s, v), kitchenFor(s, v), s.products, s.profile.food, day) };
+}
+
+/** The next given weekday on or after today, but not after the week ends (then today). */
+function nextWeekday(today: string, weekday: number, start: string): string {
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(today, i);
+    if (weekdayIndex(d) === weekday) return d <= addDays(start, 6) ? d : today;
+  }
+  return today;
+}
