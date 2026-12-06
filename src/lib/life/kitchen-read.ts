@@ -9,12 +9,15 @@ import { recipe } from "./recipes.ts";
 import {
   AISLES,
   amount,
+  goodOn,
   listTotal,
   money,
   packLabel,
+  packsOf,
   pastItsDate,
   soonToUse,
   type ListLine,
+  type Pack,
   type StockRow,
 } from "./shopping.ts";
 import { deliveryList, remainingNeeds, tripLists, weekView, type LifeState } from "./state.ts";
@@ -29,20 +32,35 @@ export type CupboardRow = {
   qty: number;
   amount: string | null;
   status: StockRow["status"];
+  /** The soonest date of the packs still good (of those past it, when all are). */
   goodUntil: string | null;
+  /** The next pack's date after that, when another pack still good has a later one. */
+  thenUntil: string | null;
+  /** How much is past its date, when some of it is still good too ("200 g"). */
+  pastAmount: string | null;
   soon: boolean;
   /** Past its date: no list, plan or cost counts it any more. */
   past: boolean;
   known: boolean;
 };
 
-/** Every ingredient as the Cupboard tab lists it: past its date first, then use soon, then by aisle and name. */
+/**
+ * Every ingredient as the Cupboard tab lists it: past its date first, then use soon,
+ * then by aisle and name. An item with packs of different dates shows how much is
+ * still good, its soonest date and the next, and how much is past its date.
+ */
 export function cupboardRows(s: Pick<LifeState, "stock" | "today">): CupboardRow[] {
   const soon = new Set(soonToUse(s.stock, s.today).map((x) => x.item));
   const past = new Set(pastItsDate(s.stock, s.today).map((x) => x.item));
   return [...INGREDIENTS.values()]
     .map((i) => {
       const st = s.stock.find((x) => x.item === i.key);
+      const packs = packsOf(st);
+      const good = packs.filter((p) => goodOn(p, s.today));
+      const gone = packs.filter((p) => !goodOn(p, s.today));
+      const sum = (ps: Pack[]) => ps.reduce((t, p) => t + p.qty, 0);
+      const shown = good.length ? good : packs;
+      const dates = [...new Set(good.map((p) => p.goodUntil).filter((d): d is string => d !== null))];
       return {
         item: i.key,
         name: i.name,
@@ -50,9 +68,11 @@ export function cupboardRows(s: Pick<LifeState, "stock" | "today">): CupboardRow
         unit: i.unit,
         staple: Boolean(i.staple),
         qty: st?.qty ?? 0,
-        amount: st && st.qty > 0 ? amount(i, st.qty) : null,
+        amount: st && st.qty > 0 ? amount(i, packs.length ? sum(shown) : st.qty) : null,
         status: st?.status ?? null,
-        goodUntil: st?.goodUntil ?? null,
+        goodUntil: good.length ? (dates[0] ?? null) : (st?.goodUntil ?? null),
+        thenUntil: dates[1] ?? null,
+        pastAmount: good.length && gone.length ? amount(i, sum(gone)) : null,
         soon: soon.has(i.key),
         past: past.has(i.key),
         known: Boolean(st),
@@ -72,6 +92,10 @@ type CupboardItem = {
   name: string;
   amount: string | null;
   good_until: string | null;
+  /** The next pack's date, when there is another still good. */
+  then_until?: string;
+  /** How much is past its date, when some is still good too. */
+  past_amount?: string;
   past_date?: true;
   use_soon?: true;
   still_to_use: { this_week: string | null; next_week: string | null };
@@ -195,7 +219,9 @@ export function kitchenRead(s: LifeState, which: "this" | "next", base: string) 
           name: r.name,
           amount: r.amount,
           good_until: r.goodUntil,
-          ...(r.past ? { past_date: true as const } : r.soon ? { use_soon: true as const } : {}),
+          ...(r.thenUntil ? { then_until: r.thenUntil } : {}),
+          ...(r.pastAmount ? { past_amount: r.pastAmount } : {}),
+          ...(r.past && !r.pastAmount ? { past_date: true as const } : r.soon ? { use_soon: true as const } : {}),
           still_to_use: {
             this_week: thisWeek ? now : "not planned",
             next_week: nextWeek ? later : "not planned",

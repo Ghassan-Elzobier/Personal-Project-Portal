@@ -4,7 +4,7 @@ import type { Tag } from "./allergens";
 import type { Unit } from "./ingredients";
 import type { Slot } from "./nutrition";
 import type { WeekPlan } from "./planner";
-import type { Product, StockRow } from "./shopping";
+import { withPacks, type Product, type StockRow } from "./shopping";
 import type { Batch, LifeRaw, MealLog } from "./state";
 import type { Todo } from "./todos/todos";
 
@@ -70,12 +70,7 @@ export async function readLife(since: string): Promise<LifeRaw> {
       note: (r.note as string) ?? null,
     })),
     lastHad: (raw.last_had as Record<string, string>) ?? {},
-    stock: list("stock").map((s) => ({
-      item: String(s.item),
-      qty: Number(s.qty),
-      status: (s.status as StockRow["status"]) ?? null,
-      goodUntil: (s.good_until as string) ?? null,
-    })),
+    stock: stockRows(list("stock"), raw.packs === undefined ? null : list("packs")),
     products: list("products").map((p) => ({
       item: String(p.item),
       url: String(p.url),
@@ -102,6 +97,28 @@ export async function readLife(since: string): Promise<LifeRaw> {
       rir: n(s.rir),
     })),
   };
+}
+
+/**
+ * Each item once, with its packs (each with its own date) when the database lists
+ * them (supabase/migrations/20261206123000_life_kitchen_packs.sql).
+ */
+function stockRows(items: Row[], packs: Row[] | null): StockRow[] {
+  return items.map((s) => {
+    const row: StockRow = {
+      item: String(s.item),
+      qty: Number(s.qty),
+      status: (s.status as StockRow["status"]) ?? null,
+      goodUntil: (s.good_until as string) ?? null,
+    };
+    if (!packs) return row;
+    return withPacks(
+      { ...row, packs: [] },
+      packs
+        .filter((p) => p.item === s.item)
+        .map((p) => ({ qty: Number(p.qty), goodUntil: (p.good_until as string) ?? null })),
+    );
+  });
 }
 
 export const saveProfile = (data: unknown) => rpc<void>("life_save_profile", { p_data: data });
@@ -138,7 +155,7 @@ export const cook = (c: {
   portions: number;
   scale: number;
   freeze: number;
-  used: { item: string; qty: number }[];
+  used: { item: string; qty: number; good_until?: string | null }[];
   planStart?: string | null;
   cookId?: string | null;
 }) =>

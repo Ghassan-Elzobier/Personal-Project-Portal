@@ -9,6 +9,7 @@ import {
   cookUse,
   delivery,
   landShop,
+  packsOf,
   undoOf,
   undoShop,
   type Need,
@@ -23,26 +24,64 @@ import { countDown, countedDelivery, lowBelow, markByHand, putBack, stapleUse, s
 // that won't last the week ahead turns low. Undo puts every amount back. Made-up
 // kitchen throughout.
 
-/** `life_stock` as the database runs it (supabase/migrations/20261112120000_life.sql). */
+/** `life_stock` as the database runs it (supabase/migrations/20261206123000_life_kitchen_packs.sql). */
 function apply(stock: StockRow[], changes: StockChange[], mode: "add" | "set"): StockRow[] {
-  const rows = new Map(stock.map((r) => [r.item, { ...r }]));
+  const rows = new Map(
+    stock.map((r) => [
+      r.item,
+      { status: r.status, packs: new Map(packsOf(r).map((p) => [p.goodUntil, p.qty] as const)) },
+    ]),
+  );
   for (const c of changes) {
-    const row = rows.get(c.item);
-    if (!row) {
-      rows.set(c.item, {
-        item: c.item,
-        qty: Math.max(0, c.qty ?? 0),
-        status: c.status ?? null,
-        goodUntil: c.good_until || null,
-      });
-      continue;
-    }
-    if (c.qty !== undefined) row.qty = Math.max(0, mode === "add" ? row.qty + c.qty : c.qty);
+    const row = rows.get(c.item) ?? { status: null, packs: new Map<string | null, number>() };
+    rows.set(c.item, row);
+    const move = (d: string | null, q: number) => {
+      const v = (row.packs.get(d) ?? 0) + q;
+      if (v > 0) row.packs.set(d, v);
+      else row.packs.delete(d);
+    };
+    const soonest = () =>
+      [...row.packs.keys()].sort((a, b) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a.localeCompare(b)));
+    const total = () => [...row.packs.values()].reduce((t, q) => t + q, 0);
     if ("status" in c) row.status = c.status ?? null;
-    if ("good_until" in c) row.goodUntil = c.good_until || null;
+    const until = c.good_until || null;
+    if (c.qty !== undefined) {
+      if (mode === "set") {
+        const d = "good_until" in c ? until : (soonest().find((x) => x !== null) ?? null);
+        row.packs.clear();
+        move(d, Math.max(0, c.qty));
+      } else if ("good_until" in c) move(until, c.qty);
+      else if (c.qty >= 0) move(soonest().at(-1) ?? null, c.qty);
+      else {
+        let left = -c.qty;
+        for (const d of soonest()) {
+          const take = Math.min(row.packs.get(d)!, left);
+          move(d, -take);
+          left -= take;
+        }
+      }
+    } else if ("good_until" in c) {
+      const all = total();
+      row.packs.clear();
+      move(until, all);
+    }
   }
-  return [...rows.values()];
+  return [...rows].map(([item, r]) => {
+    const packs = soonestFirst([...r.packs].map(([goodUntil, qty]) => ({ qty, goodUntil })));
+    const base = {
+      item,
+      qty: packs.reduce((t, p) => t + p.qty, 0),
+      status: r.status,
+      goodUntil: packs[0]?.goodUntil ?? null,
+    };
+    return packs.length > 1 ? { ...base, packs } : base;
+  });
 }
+
+const soonestFirst = <T extends { goodUntil: string | null }>(xs: T[]) =>
+  [...xs].sort((a, b) =>
+    a.goodUntil === b.goodUntil ? 0 : !a.goodUntil ? 1 : !b.goodUntil ? -1 : a.goodUntil.localeCompare(b.goodUntil),
+  );
 
 /** `life_stock_move`, which a cook (-1) and its Undo (+1) run on what the cook used. */
 function move(stock: StockRow[], used: { item: string; qty: number }[], sign: 1 | -1): StockRow[] {
@@ -108,12 +147,11 @@ test("Undo of a shop takes the counted amounts back out, exactly", () => {
     DAY,
   );
   const landed = landShop(changes, before, DAY);
-  const after = apply(apply(before, landed.set, "set"), landed.add, "add");
+  const after = apply(before, landed.add, "add");
   assert.deepEqual(rowOf(after, "olive-oil"), row("olive-oil", 540, "have"));
 
   const { added, restore } = undoOf(changes, before);
-  const undo = undoShop({ added, restore, dropped: landed.dropped, dates: landed.dates });
-  const back = apply(apply(after, undo.add, "add"), undo.set, "set");
+  const back = apply(after, undoShop({ added, restore, dropped: landed.dropped }), "add");
   assert.deepEqual(sorted(back), sorted(before));
 });
 

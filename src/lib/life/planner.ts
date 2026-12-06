@@ -54,7 +54,8 @@ export type WeekPlan = {
     orderedPence?: number;
     deliveredOn?: string;
     got?: string[];
-    added?: { item: string; qty: number }[];
+    /** What the shop added, with each pack's date (none: landed before packs kept their own). */
+    added?: { item: string; qty: number; goodUntil?: string | null }[];
     restore?: StapleBefore[];
     dropped?: DroppedBefore[];
     dates?: DateBefore[];
@@ -106,7 +107,8 @@ export type Trip = {
   start: number;
   doneOn?: string;
   got?: string[];
-  added?: { item: string; qty: number }[];
+  /** What the shop added, with each pack's date (none: landed before packs kept their own). */
+  added?: { item: string; qty: number; goodUntil?: string | null }[];
   restore?: StapleBefore[];
   dropped?: DroppedBefore[];
   dates?: DateBefore[];
@@ -123,10 +125,10 @@ export type Trip = {
 /** A cupboard staple's status before a shop marked it "have", so Undo can put it back. */
 export type StapleBefore = { item: string; status: "have" | "low" | "out" | null };
 
-/** Food past its date a shop's fresh pack replaced, so Undo can put it back as it was. */
+/** A pack past its date a shop binned as its fresh pack replaced it, so Undo can put it back as it was. */
 export type DroppedBefore = { item: string; qty: number; goodUntil: string | null };
 
-/** A use-by a shop moved, so Undo can put the old one back. */
+/** A use-by a shop moved, so Undo can put the old one back (shops landed before packs kept their own dates). */
 export type DateBefore = { item: string; goodUntil: string | null };
 
 /** Fresh food a shop put straight in the freezer, and the day it is first wanted, for a defrost reminder. */

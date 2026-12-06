@@ -4,6 +4,7 @@
 // and how to tell the owner. Pure, so it is tested.
 
 import type { Placement } from "./planner.ts";
+import { goodOn, minus, packsOf, withPacks, type Pack, type StockRow } from "./shopping.ts";
 import type { MealLog } from "./state.ts";
 
 /** A cook logged because a meal from it was eaten. */
@@ -34,15 +35,67 @@ export function eatenBeforeCooked(
  * What a cook takes from the cupboard: what it uses, as far as the cupboard has it.
  * The database never takes stock below nothing, and the batch keeps this list to put
  * back on Undo, so it must be what really came out, or Undo adds food that wasn't there.
+ * A row with its packs listed gives from the pack that goes off first among those
+ * still good on the day (`on`), then the next, each amount naming its pack so Undo
+ * puts it back there; food past its date is left where it is.
  */
 export function takenFromStock(
   uses: { item: string; qty: number }[],
-  stock: { item: string; qty: number }[],
-): { item: string; qty: number }[] {
-  const have = new Map(stock.map((s) => [s.item, Math.max(0, s.qty)]));
-  return uses
-    .map((u) => ({ item: u.item, qty: Math.round(Math.min(u.qty, have.get(u.item) ?? 0) * 10) / 10 }))
-    .filter((u) => u.qty > 0);
+  stock: { item: string; qty: number; goodUntil?: string | null; packs?: Pack[] }[],
+  on?: string,
+): { item: string; qty: number; good_until?: string | null }[] {
+  const rowOf = new Map(stock.map((s) => [s.item, s]));
+  const left = new Map<string, Pack[]>();
+  const out: { item: string; qty: number; good_until?: string | null }[] = [];
+  for (const u of uses) {
+    const row = rowOf.get(u.item);
+    if (!row?.packs) {
+      const have = Math.max(0, row?.qty ?? 0);
+      const qty = Math.round(Math.min(u.qty, have) * 10) / 10;
+      if (qty > 0) out.push({ item: u.item, qty });
+      continue;
+    }
+    if (!left.has(u.item))
+      left.set(
+        u.item,
+        packsOf({ qty: row.qty, goodUntil: row.goodUntil ?? null, packs: row.packs })
+          .filter((p) => !on || goodOn(p, on))
+          .map((p) => ({ ...p })),
+      );
+    let want = u.qty;
+    for (const p of left.get(u.item)!) {
+      if (want <= 1e-9) break;
+      const qty = Math.min(p.qty, Math.round(Math.min(p.qty, want) * 10) / 10);
+      if (!(qty > 0)) continue;
+      p.qty -= qty;
+      want -= qty;
+      out.push({ item: u.item, qty, good_until: p.goodUntil });
+    }
+  }
+  return out;
+}
+
+/** The kitchen once these amounts are out: each from the pack it names, or the first to go off. */
+export function afterTaking(stock: StockRow[], taken: { item: string; qty: number; good_until?: string | null }[]) {
+  const rows = new Map(stock.map((r) => [r.item, r]));
+  for (const t of taken) {
+    const row = rows.get(t.item);
+    if (!row) continue;
+    if (!("good_until" in t)) {
+      rows.set(t.item, minus(row, t.qty));
+      continue;
+    }
+    rows.set(
+      t.item,
+      withPacks(
+        row,
+        packsOf(row).map((p) =>
+          p.goodUntil === (t.good_until ?? null) ? { ...p, qty: Math.max(0, p.qty - t.qty) } : p,
+        ),
+      ),
+    );
+  }
+  return [...rows.values()];
 }
 
 /**

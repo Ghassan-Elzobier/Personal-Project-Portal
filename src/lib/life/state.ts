@@ -45,10 +45,12 @@ import {
   money,
   needsOf,
   packInItemUnit,
+  packsOf,
   spareUntil,
   splitTrips,
   usesOf,
   weekNeeds,
+  withPacks,
   type ListLine,
   type Need,
   type Product,
@@ -676,17 +678,14 @@ function pendingSpare(s: LifeState): StockRow[] {
   );
 }
 
-/** Kitchen rows with a shop's spare added: an empty row takes the spare's date, a stocked one keeps its own. */
+/** Kitchen rows with a shop's spare added: each spare is a pack of its own, with its own date. */
 function withSpare(rows: StockRow[], spare: StockRow[]): StockRow[] {
   const out = new Map(rows.map((r) => [r.item, { ...r }]));
   for (const x of spare) {
     const row = out.get(x.item);
     if (!row) out.set(x.item, { ...x });
     else if (x.status === "have") row.status = "have";
-    else {
-      if (!(row.qty > 0)) row.goodUntil = x.goodUntil;
-      row.qty += x.qty;
-    }
+    else out.set(x.item, withPacks({ ...row, packs: packsOf(row) }, [...packsOf(row), ...packsOf(x)]));
   }
   return [...out.values()];
 }

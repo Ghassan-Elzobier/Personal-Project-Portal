@@ -387,6 +387,10 @@ async function Fridge({ s, v }: { s: S; v: WeekView }) {
 }
 
 function Cupboard({ s }: { s: S }) {
-  const rows = cupboardRows(s).map((r) => ({ ...r, goodUntil: r.goodUntil ? dayLabel(r.goodUntil, s.today) : null }));
+  const rows = cupboardRows(s).map((r) => ({
+    ...r,
+    goodUntil: r.goodUntil ? dayLabel(r.goodUntil, s.today) : null,
+    thenUntil: r.thenUntil ? dayLabel(r.thenUntil, s.today) : null,
+  }));
   return <CupboardView rows={rows} />;
 }
