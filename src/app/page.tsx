@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireAccess, type Access } from "@/lib/auth/access";
 import { configProblems, projectGid, timeZone, usesAsana } from "@/lib/config/env";
 import { PROJECTS, projectDef, type ProjectKey } from "@/lib/config/projects";
-import { addDays, shortDate, weekdayIndex, zonedParts } from "@/lib/dates/week";
+import { addDays, shortDate, zonedParts } from "@/lib/dates/week";
 import {
   allTasks,
   attempt,
@@ -15,6 +15,7 @@ import {
 } from "@/lib/portal/data";
 import { loadScheduleWeek } from "@/lib/portal/schedule";
 import { calendarAttention } from "@/lib/portal/calendar-attention";
+import { needsAttention, reviewsDueBy, type Attention } from "@/lib/portal/attention";
 import { studyTotals } from "@/lib/portal/stats";
 import { formatHours } from "@/lib/tasks/session-log";
 import { studySnapshot } from "@/lib/tasks/native";
@@ -45,11 +46,6 @@ import { dueMilestones } from "@/lib/clients/clients";
 import { loadWorkDue } from "@/lib/work/operations";
 
 export const dynamic = "force-dynamic";
-
-/** At most this many work Asana lines in Needs attention; the rest are counted in one more. */
-const WORK_LINES = 3;
-
-type Attention = { text: string; href?: string; tone: "coral" | "sand" | "aqua" };
 
 export default async function HomePage() {
   const access = await requireAccess();
@@ -119,94 +115,19 @@ async function OwnerHome() {
   const finishedCount = perProject.reduce((sum, p) => sum + (p.finished.ok ? p.finished.value.length : 0), 0);
   const native = !usesAsana();
 
-  const attention: Attention[] = [];
-  for (const problem of configProblems()) attention.push({ text: problem, tone: "sand" });
-  for (const p of perProject) {
-    if (!p.open.ok) attention.push({ text: `${projectDef(p.key).title}: ${p.open.error}`, tone: "coral" });
-  }
-  // A lapsed Google connection leaves the day and the Life plan short of real events.
-  const calendar = schedule.ok ? calendarAttention(schedule.value.google) : null;
-  if (calendar) attention.push(calendar);
-  for (const t of buckets.blocked) {
-    attention.push({ text: `Blocked: ${t.name}. Ask for help or split it.`, href: t.url, tone: "coral" });
-  }
-  // From Saturday, nudge about the Sunday update for each project not yet posted.
-  if (weekdayIndex(date) >= 5) {
-    const missing = perProject.filter((p) => p.posted.ok && !p.posted.value).map((p) => projectDef(p.key).title);
-    if (missing.length) {
-      attention.push({ text: `Sunday update not posted yet for ${missing.join(", ")}.`, href: "/week", tone: "sand" });
-    }
-  }
-  const reviewsDue = study?.ok ? study.value.reviews.filter((r) => r.due_on && r.due_on <= date).length : 0;
-  if (reviewsDue > 0) {
-    attention.push({
-      text: `${reviewsDue} ${reviewsDue === 1 ? "thing" : "things"} to recall today. Short and worth doing first.`,
-      href: "/study",
-      tone: "aqua",
-    });
-  }
-  for (const a of hub?.actions ?? []) {
-    if (a.next_action_on && a.next_action_on <= date) {
-      attention.push({
-        text: `Job hunt: ${a.next_action}, ${a.company}.`,
-        href: `/jobs?view=applications&role=${a.gid}`,
-        tone: a.next_action_on < date ? "coral" : "sand",
-      });
-    }
-  }
-  // A client milestone not yet accepted that is late, or due today or tomorrow. Today is the owner's alone.
-  for (const d of clients.error === undefined ? dueMilestones(clients.data, date) : []) {
-    const due = d.milestone.dueOn!;
-    const when = due < date ? `overdue since ${shortDate(due)}` : due === date ? "due today" : "due tomorrow";
-    attention.push({
-      text: `Client: ${d.milestone.title}, ${d.project}, ${when}.`,
-      href: "/clients",
-      tone: due < date ? "coral" : "sand",
-    });
-  }
-  // The owner's own work in their job's Asana that is late, or due today or tomorrow: three lines, then a count.
-  const work = workDue ?? [];
-  for (const w of work.slice(0, WORK_LINES)) {
-    const due = w.dueOn!;
-    const when = due < date ? `overdue since ${shortDate(due)}` : due === date ? "due today" : "due tomorrow";
-    attention.push({ text: `Work: ${w.name}, ${when}.`, href: "/work-asana", tone: due < date ? "coral" : "sand" });
-  }
-  if (work.length > WORK_LINES) {
-    const more = work.length - WORK_LINES;
-    attention.push({
-      text: `And ${more} more work ${more === 1 ? "task" : "tasks"} due.`,
-      href: "/work-asana",
-      tone: work.slice(WORK_LINES).some((w) => w.dueOn! < date) ? "coral" : "sand",
-    });
-  }
-  // One quiet line for all of them: a role in progress with no dated next step never shows above.
-  if (hub && hub.unplanned > 0) {
-    attention.push({
-      text: `Job hunt: ${hub.unplanned} ${hub.unplanned === 1 ? "role has" : "roles have"} no next step.`,
-      href: "/jobs?view=applications",
-      tone: "aqua",
-    });
-  }
-  const noEvidence = perProject.flatMap((p) =>
-    p.finished.ok
-      ? p.finished.value
-          .filter((t) => !t.custom_fields.find((f) => f.name === "Evidence")?.text_value)
-          .map((t) => t.gid)
-      : [],
-  );
-  if (noEvidence.length === 1) {
-    attention.push({
-      text: "A task you finished this week has no evidence link. Mentors click Evidence to check the work.",
-      href: `/log?task=${noEvidence[0]}`,
-      tone: "aqua",
-    });
-  } else if (noEvidence.length > 1) {
-    attention.push({
-      text: `${noEvidence.length} tasks you finished this week have no evidence link. Mentors click Evidence to check the work.`,
-      href: `/log?task=${noEvidence[0]}`,
-      tone: "aqua",
-    });
-  }
+  const attention = needsAttention({
+    date,
+    problems: configProblems(),
+    projects: perProject.map((p) => ({ ...p, title: projectDef(p.key).title })),
+    // A lapsed Google connection leaves the day and the Life plan short of real events.
+    calendar: schedule.ok ? calendarAttention(schedule.value.google) : null,
+    blocked: buckets.blocked,
+    reviewsDue: study?.ok ? reviewsDueBy(study.value.reviews, date) : 0,
+    jobs: hub,
+    // Today is the owner's alone.
+    milestones: clients.error === undefined ? dueMilestones(clients.data, date) : [],
+    work: workDue ?? [],
+  });
 
   const row = (t: (typeof open)[number]): FocusTask => ({
     gid: t.gid,
