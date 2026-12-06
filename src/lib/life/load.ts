@@ -1,5 +1,6 @@
 import "server-only";
 import { timeZone } from "../config/env";
+import { reportCaught } from "../errors/report-caught";
 import { addDays, dateIn, zonedParts } from "../dates/week";
 import { buildState, type LifeState } from "./state";
 import { LifeError, readLife } from "./store";
@@ -25,6 +26,7 @@ export async function loadLife(): Promise<
     const raw = await readLife(addDays(today, -28));
     return { state: buildState(raw, today) };
   } catch (e) {
+    await reportCaught(e, { route: "/life", context: "life read" }, [LifeError]);
     return { error: e instanceof LifeError ? e.message : "Life could not be read. Try again in a minute." };
   }
 }

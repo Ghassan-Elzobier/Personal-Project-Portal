@@ -1,6 +1,7 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { reportCaught } from "../errors/report-caught";
 import { afterTaking, cooksToLog, eatenBeforeCooked, takenFromStock, type CookedNote } from "./cooked";
 import { INGREDIENTS, isSainsburysProduct, type Unit } from "./ingredients";
 import { lowestKg } from "./gym/program";
@@ -96,6 +97,7 @@ async function run<T extends object>(fn: () => Promise<T>, calendar = false): Pr
     if (calendar) after(syncLifeMirrorQuietly);
     return out;
   } catch (e) {
+    await reportCaught(e, { route: "/life", context: "life change" }, [store.LifeError]);
     return {
       error:
         e instanceof store.LifeError
