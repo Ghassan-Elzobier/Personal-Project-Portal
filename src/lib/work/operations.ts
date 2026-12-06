@@ -34,7 +34,7 @@ const message = (e: unknown, fallback: string) => (e instanceof WorkAsanaError ?
 
 export type WorkData = {
   items: WorkItem[];
-  /** Colleagues' milestones in the allowed projects, read only, for the timeline. */
+  /** Colleagues' milestones in the allowed projects, read only, for the timeline; empty when not asked for. */
   milestones: WorkItem[];
   projects: WorkProject[];
   /** Allowed projects Asana would not open, by gid: left out of the read, and named. */
@@ -57,15 +57,19 @@ async function gatherInto(items: WorkItem[]): Promise<{ items: WorkItem[]; gathe
   }
 }
 
-/** The owner's open work and the projects new work may go into, read live; or why not. */
-export async function loadWork(): Promise<
+/**
+ * The owner's open work and the projects new work may go into, read live; or why not.
+ * Colleagues' milestones are read only when asked for (the timeline, Claude's list):
+ * they take a read of every allowed project's tasks.
+ */
+export async function loadWork({ milestones: withMilestones = true }: { milestones?: boolean } = {}): Promise<
   { data: WorkData; configured: true; error?: undefined } | { configured: false; error?: undefined } | { error: string }
 > {
   if (!workAsanaConfigured()) return { configured: false };
   try {
     const [listed, milestones, { projects, leftOut }] = await Promise.all([
       tracker.listMine(),
-      tracker.projectMilestones(),
+      withMilestones ? tracker.projectMilestones() : Promise.resolve([]),
       tracker.projects(),
     ]);
     const { items, gathered } = await gatherInto(listed);
