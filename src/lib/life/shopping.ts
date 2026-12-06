@@ -18,6 +18,7 @@ import {
   type Unit,
 } from "./ingredients.ts";
 import { packProblem } from "./pack.ts";
+import { cheapestMix } from "./pack-sizes.ts";
 import type { DateBefore, DroppedBefore, FrozenOnArrival, Placement, WeekPlan } from "./planner.ts";
 import { recipe, type Recipe } from "./recipes.ts";
 
@@ -198,22 +199,35 @@ export function usesOf(needs: Need[]): { item: string; use: Use }[] {
   );
 }
 
+/** Packs of one size to buy: the product (null: a typical pack), how many, and their pence. */
+export type Buy = {
+  product: Product | null;
+  packs: number;
+  packQty: number;
+  packUnit: Unit;
+  pence: number;
+  link: string;
+};
+
 export type ListLine = {
   item: Ingredient;
   need: number;
   have: number;
-  /** Packs to buy, 0 when the kitchen has enough. */
+  /** Packs to buy, of every size, 0 when the kitchen has enough. */
   packs: number;
+  /** The size bought most of (or the one it would buy): `buys` has every size. */
   packQty: number;
   packUnit: Unit;
-  /** Pence for the packs, from your product's price or the typical one. */
+  /** Pence for all the packs, from your products' prices or the typical one. */
   pence: number;
   priced: "yours" | "estimate";
   /** What will be left over after the week, in the ingredient's unit. */
   spare: number;
   link: string;
   product: Product | null;
-  /** Label checks not yet confirmed for the product. */
+  /** Each size bought, the main one first; empty when nothing is. */
+  buys: Buy[];
+  /** Label checks not yet confirmed for a product it buys. */
   checks: Tag[];
   firstUse: string;
   freezeOnArrival: boolean;
@@ -224,6 +238,98 @@ export type ListLine = {
 function usablePack(item: Ingredient, product: Product | null | undefined): { qty: number; unit: Unit } {
   if (!product || packProblem(item, product.packQty, product.packUnit)) return item.pack;
   return { qty: product.packQty, unit: product.packUnit };
+}
+
+/** One size the list may buy: a saved product (null: the typical pack), its pack, and its price. */
+export type PackOption = {
+  product: Product | null;
+  packQty: number;
+  packUnit: Unit;
+  /** One pack in the item's own unit. */
+  perPack: number;
+  pence: number;
+  priced: boolean;
+};
+
+/**
+ * The sizes an ingredient can be bought in: every product saved for it, biggest pack
+ * first, or the typical pack when none is. With some priced, those without a price
+ * are left out, as a guessed price can't be weighed against a real one.
+ */
+export function packOptions(item: Ingredient, products: Product[]): PackOption[] {
+  const saved = products.filter((p) => p.item === item.key);
+  const priced = saved.filter((p) => p.pence != null);
+  const from = saved.length > 1 && priced.length ? priced : saved;
+  if (!from.length) return [option(item, null)];
+  return from
+    .map((p) => option(item, p))
+    .sort((a, b) => b.perPack - a.perPack || (a.product?.url ?? "").localeCompare(b.product?.url ?? ""));
+}
+
+function option(item: Ingredient, product: Product | null): PackOption {
+  const { qty, unit } = usablePack(item, product);
+  return {
+    product,
+    packQty: qty,
+    packUnit: unit,
+    perPack: packInItemUnit(item, qty, unit),
+    pence: product?.pence ?? item.pack.pence,
+    priced: product?.pence != null,
+  };
+}
+
+/**
+ * What a pack's rest left after the week is worth when weighing sizes: nothing for
+ * food that freezes raw (it goes in the freezer on its last good day) or keeps for
+ * weeks, else its share of what the packs cost.
+ */
+function restWaste(item: Ingredient, left: number, mix: { qty: number; pence: number }): number {
+  if (item.staple || item.freezes || (item.keeps ?? Infinity) >= LONG_LIFE_DAYS || mix.qty <= 0) return 0;
+  return (left * mix.pence) / mix.qty;
+}
+
+/**
+ * The packs to buy for what the week is short of, from the sizes an item comes in:
+ * the mix that costs least once what goes off is counted (`cheapestMix`). Food whose
+ * opened rest goes off (`opensShort`) buys one size, pack per use as `openedPacks`
+ * opens them; a staple buys one pack of the size cheapest by the gram. Each size
+ * bought, the most packs first.
+ */
+export function choosePacks(
+  item: Ingredient,
+  options: PackOption[],
+  short: number,
+  uses: Use[] = [],
+): { option: PackOption; packs: number }[] {
+  if (!options.length) return [];
+  if (item.staple) {
+    const best = options.reduce((a, b) => (b.pence / b.perPack < a.pence / a.perPack - 1e-9 ? b : a));
+    return [{ option: best, packs: 1 }];
+  }
+  if (opensShort(item) && uses.length) {
+    let best: { option: PackOption; packs: number; cost: number } | null = null;
+    for (const o of options) {
+      const r = openedPacks(item, uses, o.perPack);
+      const cost = r.packs * o.pence + ((r.wasted + r.rest) / o.perPack) * o.pence;
+      if (!best || cost < best.cost - 1e-6) best = { option: o, packs: r.packs, cost };
+    }
+    return best && best.packs > 0 ? [{ option: best.option, packs: best.packs }] : [];
+  }
+  const mix = cheapestMix(options, short, (left, m) => restWaste(item, left, m), opensShort(item));
+  return options
+    .map((option, i) => ({ option, packs: mix.counts[i] }))
+    .filter((b) => b.packs > 0)
+    .sort((a, b) => b.packs - a.packs || options.indexOf(a.option) - options.indexOf(b.option));
+}
+
+/** The pence of the packs `choosePacks` would buy. */
+export function packsPence(item: Ingredient, options: PackOption[], short: number, uses: Use[] = []): number {
+  return choosePacks(item, options, short, uses).reduce((t, b) => t + b.packs * b.option.pence, 0);
+}
+
+/** What a line's packs hold together, in the item's own unit (none for a staple's). */
+export function boughtQty(l: Pick<ListLine, "item" | "buys">): number {
+  return l.buys.reduce((t, b) => t + b.packs * packInItemUnit(l.item, b.packQty, b.packUnit), 0);
 }
 
 /** Still good on a day: kept with no date, or a date on or after it. */
@@ -470,46 +576,60 @@ export function buildList(
   deliveredOn: string | null,
 ): ListLine[] {
   const stockOf = new Map(stock.map((s) => [s.item, s]));
-  const productOf = new Map(products.map((p) => [p.item, p]));
   const lines: ListLine[] = [];
   for (const n of needs) {
     const item = INGREDIENTS.get(n.item);
     if (!item) continue;
     const s = stockOf.get(n.item);
-    const product = productOf.get(n.item) ?? null;
-    const { qty: packQty, unit: packUnit } = usablePack(item, product);
-    const perPack = packInItemUnit(item, packQty, packUnit);
+    const options = packOptions(item, products);
     let have: number;
-    let packs: number;
+    let chosen: { option: PackOption; packs: number }[];
     // What the kitchen still has after this need, while it is good after its last use.
     let over = 0;
     if (item.staple) {
       have = s?.status === "have" ? n.qty : 0;
-      packs = s?.status === "have" ? 0 : 1;
+      chosen = s?.status === "have" ? [] : choosePacks(item, options, 1);
     } else {
       let left: Use[];
       ({ have, over, left } = fromKitchen(n, s));
       const short = n.qty - have;
-      if (opensShort(item) && left.length) {
-        // A use past the opened life of the pack before it opens a pack of its own.
-        packs = openedPacks(item, left, perPack).packs;
-      } else packs = short > 0 ? Math.max(1, Math.ceil(short / perPack - 0.02)) : 0;
+      // A use past the opened life of the pack before it opens a pack of its own.
+      chosen =
+        opensShort(item) && left.length
+          ? choosePacks(item, options, short, left)
+          : short > 0
+            ? choosePacks(item, options, short)
+            : [];
     }
-    const unitPence = product?.pence ?? item.pack.pence;
+    const buys: Buy[] = chosen.map((b) => ({
+      product: b.option.product,
+      packs: b.packs,
+      packQty: b.option.packQty,
+      packUnit: b.option.packUnit,
+      pence: b.packs * b.option.pence,
+      link: b.option.product?.url ?? sainsburysSearch(item.search),
+    }));
+    const main = chosen[0]?.option ?? options[0];
+    const packs = buys.reduce((t, b) => t + b.packs, 0);
+    const bought = item.staple ? 0 : chosen.reduce((t, b) => t + b.packs * b.option.perPack, 0);
     const keepsDays = item.keeps ?? Infinity;
+    const labelled = chosen.length ? chosen.map((b) => b.option.product) : [main.product];
     lines.push({
       item,
       need: n.qty,
       have,
       packs,
-      packQty,
-      packUnit,
-      pence: packs * unitPence,
-      priced: product?.pence != null ? "yours" : "estimate",
-      spare: item.staple ? 0 : Math.max(0, have + packs * perPack - n.qty) + over,
-      link: product?.url ?? sainsburysSearch(item.search),
-      product,
-      checks: labelChecks(rules, item.watch, item.compound).filter((t) => !product?.checked.includes(t)),
+      packQty: main.packQty,
+      packUnit: main.packUnit,
+      pence: buys.reduce((t, b) => t + b.pence, 0),
+      priced: (chosen.length ? chosen.every((b) => b.option.priced) : main.priced) ? "yours" : "estimate",
+      spare: item.staple ? 0 : Math.max(0, have + bought - n.qty) + over,
+      link: main.product?.url ?? sainsburysSearch(item.search),
+      product: main.product,
+      buys,
+      checks: labelChecks(rules, item.watch, item.compound).filter((t) =>
+        labelled.some((p) => !p?.checked.includes(t)),
+      ),
       firstUse: n.firstUse,
       freezeOnArrival: Boolean(
         packs > 0 &&
@@ -563,7 +683,6 @@ export function splitTrips(
   const covered: string[] = [];
   if (!out.length) return { trips: out, covered };
   const stockOf = new Map(stock.map((x) => [x.item, x]));
-  const productOf = new Map(products.map((x) => [x.item, x]));
   /** The last shop before a use (by day and time), or the first shop for one before them all. */
   const tripFor = (u: Use) => sorted.reduce((at, t, i) => (!beforeShop(u, t) ? i : at), 0);
   const beforeAll = (u: Use) => beforeShop(u, sorted[0]);
@@ -586,12 +705,15 @@ export function splitTrips(
       covered.push(n.item);
       continue;
     }
-    const product = productOf.get(n.item);
-    const perPack = packInItemUnit(item, product?.packQty ?? item.pack.qty, product?.packUnit ?? item.pack.unit);
-    const packs = (us: Use[]) =>
-      opensShort(item)
-        ? openedPacks(item, us, perPack).packs
-        : Math.max(1, Math.ceil(us.reduce((t, u) => t + u.qty, 0) / perPack - 0.02));
+    // What the packs for some uses cost, in the sizes the list would choose for them.
+    const options = packOptions(item, products);
+    const cost = (us: Use[]) =>
+      packsPence(
+        item,
+        options,
+        us.reduce((t, u) => t + u.qty, 0),
+        us,
+      );
     const keeps = item.keeps ?? Infinity;
 
     const groups: { trip: number; uses: Use[] }[] = [];
@@ -607,7 +729,7 @@ export function splitTrips(
       if (a) {
         // Food that freezes raw keeps for a later use: its rest goes in the freezer on its last good day.
         const inDate = item.freezes || dayGap(out[a.trip].date, g.uses[g.uses.length - 1].date) <= keeps;
-        const saves = packs([...a.uses, ...g.uses]) < packs(a.uses) + packs(g.uses);
+        const saves = cost([...a.uses, ...g.uses]) < cost(a.uses) + cost(g.uses) - 1e-6;
         if (inDate && (saves || keeps >= LONG_LIFE_DAYS)) {
           a.uses.push(...g.uses);
           continue;
@@ -720,7 +842,7 @@ export function delivery(
     .filter((l) => l.packs > 0 && got.includes(l.item.key))
     .map((l) => ({
       item: l.item.key,
-      add: l.item.staple ? 0 : l.packs * packInItemUnit(l.item, l.packQty, l.packUnit),
+      add: l.item.staple ? 0 : boughtQty(l),
       status: l.item.staple ? ("have" as const) : null,
       goodUntil: l.item.keeps && !l.freezeOnArrival ? addDays(deliveredOn, l.item.keeps) : null,
     }));

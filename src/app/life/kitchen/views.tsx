@@ -31,7 +31,7 @@ import {
   undoTrip,
 } from "../actions";
 import { ActionButton, MoveWhen, Sheet, useAction } from "../kit";
-import { Chip, ErrorNote } from "@/components/ui";
+import { Chip, ErrorNote, ToggleChip } from "@/components/ui";
 import { useTicks, type Ticks } from "./use-ticks";
 
 const NO_TICKS: Ticks = { ticked: [], missing: [] };
@@ -40,20 +40,39 @@ const NO_TICKS: Ticks = { ticked: [], missing: [] };
 // Shop
 // ---------------------------------------------------------------------------
 
+/** A Sainsbury's product saved for an ingredient: one of the sizes it comes in. */
+export type SavedProduct = {
+  name: string;
+  url: string;
+  packQty: number;
+  packUnit: Unit;
+  /** Its pack for people: "900 g". */
+  pack: string;
+  pence: number | null;
+  checked: Tag[];
+};
+
 export type ShopLine = {
   item: string;
   name: string;
   aisle: Aisle;
   need: string;
   have: string | null;
+  /** Packs of the main size to buy, 0 when the kitchen has enough. */
   packs: number;
   pack: string;
+  /** Other sizes it buys besides, when a mix costs least. */
+  also: { name: string; packs: number; pack: string; link: string }[];
+  /** Pence for every pack it buys. */
   pence: number;
   price: string;
   estimate: boolean;
   spare: string | null;
   link: string;
-  product: { name: string; url: string; packQty: number; packUnit: Unit; pence: number | null; checked: Tag[] } | null;
+  /** The main size's product. */
+  product: SavedProduct | null;
+  /** Every product saved for it, biggest pack first. */
+  saved: SavedProduct[];
   checks: { tag: Tag; label: string }[];
   allChecks: { tag: string; label: string }[];
   freeze: boolean;
@@ -420,6 +439,11 @@ export function ShopView({
                       <span className="min-w-0 flex-1">
                         <span className={`block font-medium wrap-break-word ${got ? "text-muted line-through" : ""}`}>
                           {l.product?.name ?? l.name} <span className="text-muted">× {l.packs}</span>
+                          {l.also.map((a) => (
+                            <span key={a.link} className="block text-sm">
+                              and {a.name} <span className="text-muted">× {a.packs}</span>
+                            </span>
+                          ))}
                         </span>
                         <span className="block text-xs text-muted tabular-nums">
                           {l.estimate ? "≈" : ""}
@@ -476,6 +500,17 @@ export function ShopView({
                       <p className={`font-medium wrap-break-word ${got && open ? "text-muted line-through" : ""}`}>
                         {label} <span className="text-muted">× {l.packs}</span>
                       </p>
+                      {l.also.map((a) => (
+                        <a
+                          key={a.link}
+                          href={a.link}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="block text-sm wrap-break-word text-mint underline"
+                        >
+                          and {a.name} × {a.packs}
+                        </a>
+                      ))}
                       <p className="text-xs text-muted tabular-nums">
                         {l.staple ? "Running low" : `${l.need} needed${l.have ? `, ${l.have} in` : ""}`} · {l.pack}{" "}
                         packs · {l.estimate ? "≈" : ""}
@@ -574,7 +609,7 @@ export function ShopView({
         onClose={() => setPick(null)}
         title={pick ? `Sainsbury's product for ${pick.name.toLowerCase()}` : ""}
       >
-        {pick && <ProductForm line={pick} onDone={() => setPick(null)} />}
+        {pick && <ProductSheet line={pick} onDone={() => setPick(null)} />}
       </Sheet>
 
       <Sheet open={arrive} onClose={() => setArrive(false)} title={trip ? "What did you get?" : "What arrived?"}>
@@ -806,8 +841,47 @@ function Arrived({
   );
 }
 
-function ProductForm({ line, onDone }: { line: ShopLine; onDone: () => void }) {
-  const p = line.product;
+/**
+ * The products saved for an ingredient, one size at a time: the main one first, and
+ * another size to add. The list buys whichever size, or mix, costs least.
+ */
+function ProductSheet({ line, onDone }: { line: ShopLine; onDone: () => void }) {
+  const [editing, setEditing] = useState<string | null>(line.product?.url ?? line.saved[0]?.url ?? null);
+  const p = line.saved.find((x) => x.url === editing) ?? null;
+  return (
+    <div className="space-y-3">
+      {line.saved.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-sm text-body">
+            Save each size Sainsbury&apos;s sells it in, and the list buys the size or mix that costs least, counting
+            what would go off.
+          </p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Sizes saved">
+            {line.saved.map((x) => (
+              <ToggleChip key={x.url} space="life" pressed={editing === x.url} onClick={() => setEditing(x.url)}>
+                {x.pack}
+              </ToggleChip>
+            ))}
+            <ToggleChip space="life" pressed={editing === null} onClick={() => setEditing(null)}>
+              Another size
+            </ToggleChip>
+          </div>
+        </div>
+      )}
+      <ProductForm key={editing ?? "new"} line={line} product={p} onDone={onDone} />
+    </div>
+  );
+}
+
+function ProductForm({
+  line,
+  product: p,
+  onDone,
+}: {
+  line: ShopLine;
+  product: SavedProduct | null;
+  onDone: () => void;
+}) {
   const [url, setUrl] = useState(p?.url ?? "");
   const [name, setName] = useState(p?.name ?? "");
   const saved = p && line.units.includes(p.packUnit) ? p : null;
@@ -851,6 +925,7 @@ function ProductForm({ line, onDone }: { line: ShopLine; onDone: () => void }) {
               packUnit: unit,
               pence,
               checked: [...checked] as Tag[],
+              wasUrl: p?.url ?? null,
             }),
           "Saved. The list now links straight to it.",
         );
@@ -955,7 +1030,7 @@ function ProductForm({ line, onDone }: { line: ShopLine; onDone: () => void }) {
         {p && (
           <ActionButton
             action={async () => {
-              const r = await removeProduct(line.item);
+              const r = await removeProduct(line.item, p.url);
               if (!r.error) onDone();
               return r;
             }}

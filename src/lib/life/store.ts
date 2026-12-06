@@ -195,9 +195,11 @@ export const landShop = (start: string, steps: StockStep[], plan: WeekPlan, trip
     p_trip: trip,
   });
 
-export const saveProduct = (p: Product) =>
-  rpc<void>("life_save_product", {
+/** Saves one of an ingredient's products, replacing the one at `wasUrl` (the one being edited). */
+export const saveProduct = (p: Product, wasUrl: string | null) =>
+  rpc<void>("life_save_product_size", {
     p_item: p.item,
+    p_was_url: wasUrl,
     p_url: p.url,
     p_name: p.name,
     p_pack_qty: p.packQty,
@@ -205,7 +207,9 @@ export const saveProduct = (p: Product) =>
     p_pence: p.pence,
     p_checked: p.checked,
   });
-export const removeProduct = (item: string) => rpc<void>("life_save_product", { p_item: item, p_url: null });
+/** Forgets one of an ingredient's products; its other sizes stay. */
+export const removeProduct = (item: string, url: string) =>
+  rpc<void>("life_save_product_size", { p_item: item, p_was_url: url, p_url: null });
 
 export const logSet = (s: {
   day: string;
