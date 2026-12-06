@@ -16,6 +16,7 @@ import type { CookSession, LifeProfile } from "./profile.ts";
 import { mainProtein, recipe, RECIPES, type Recipe } from "./recipes.ts";
 import { firstShopFirst, lastFeedsUntil, type Cook, type Trip, type WeekMode, type WeekPlan } from "./planner.ts";
 import { planCombo, type ComboSession, type Kitchen } from "./combo.ts";
+import { isFrozen, packsOf, type StockRow } from "./shopping.ts";
 import { tiredOf, type Variety } from "./variety.ts";
 
 export type Rating = { recipe: string; stars: number };
@@ -23,6 +24,25 @@ export type Rating = { recipe: string; stars: number };
 export type LastHad = Record<string, string>;
 
 export type Ranked = { recipe: Recipe; score: number; reasons: string[] };
+
+/**
+ * The food a week's menu tries to use up, for the "uses the X you have" bonus: spare
+ * meat and fish, and any part-pack in the freezer whatever its aisle (frozen bread,
+ * milk or herbs are as free as frozen mince). `stock` is what the week finds still good.
+ */
+export function spareToUse(stock: StockRow[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const row of stock) {
+    const ing = INGREDIENTS.get(row.item);
+    if (!ing || ing.staple || row.qty <= 0) continue;
+    const frozen = packsOf(row)
+      .filter((p) => isFrozen(row.item, p))
+      .reduce((t, p) => t + p.qty, 0);
+    if (ing.aisle === "Meat & fish") out[row.item] = row.qty;
+    else if (frozen > 0) out[row.item] = frozen;
+  }
+  return out;
+}
 
 /** Recipes this profile can cook and eat, for a meal type. */
 export function eligible(profile: LifeProfile, meal: Recipe["meal"]): Recipe[] {
@@ -38,7 +58,8 @@ export function eligible(profile: LifeProfile, meal: Recipe["meal"]): Recipe[] {
 
 /**
  * With `variety`, a main loses points for how much of it the weeks before had you eat
- * (`tiredOf`), in place of the fortnight after the day it was last logged.
+ * (`tiredOf`), in place of the fortnight after the day it was last logged. `spare` is
+ * the food to use up (`spareToUse`): a recipe using any of it earns the bonus.
  */
 export function rank(
   profile: LifeProfile,
@@ -73,7 +94,7 @@ export function rank(
         reasons.push("New: one step further");
       }
       if (profile.routine.lunchAtWork && r.tags.includes("lunchbox")) score += 1;
-      const used = r.lines.filter((l) => (spare[l.item] ?? 0) > 0 && INGREDIENTS.get(l.item)?.aisle === "Meat & fish");
+      const used = r.lines.filter((l) => (spare[l.item] ?? 0) > 0);
       if (used.length) {
         score += 2;
         reasons.push(`Uses the ${INGREDIENTS.get(used[0].item)!.name.toLowerCase()} you have`);

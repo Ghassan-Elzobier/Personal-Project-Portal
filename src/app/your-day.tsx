@@ -5,7 +5,7 @@ import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "@/components/toaster";
 import { clock } from "@/lib/dates/week";
 import type { Day, DayItem } from "@/lib/portal/day";
-import { cookPlanned, logMeal, moveCookSession, moveShop, uncook, undoShopMove } from "./life/actions";
+import { cookPlanned, freezePack, logMeal, moveCookSession, moveShop, uncook, undoShopMove } from "./life/actions";
 import { toastCooked } from "./life/kit";
 import { withNextWeek } from "@/lib/life/cooked";
 import { moveBlock } from "./schedule/actions";
@@ -63,6 +63,21 @@ export function YourDay({ date, day, now, error }: { date: string; day: Day; now
           planningNext ||= r.planningNext;
         }
         toast(withNextWeek("In the fridge. The Kitchen says what to freeze.", { planningNext }));
+      } else if (i.kind === "freeze" && i.freeze && next) {
+        // The pack's rest goes into the freezer: later cooks use it, with a defrost the evening before.
+        const f = i.freeze;
+        const r = await freezePack(f.item, f.goodUntil, f.qty);
+        if (r.error !== undefined) return void toast(r.error, { tone: "error" });
+        toast("In the freezer. A cook that uses it gets a defrost reminder.", {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              start(async () => {
+                const back = await freezePack(f.item, f.goodUntil, f.qty, true);
+                if (back.error) toast(back.error, { tone: "error" });
+              }),
+          },
+        });
       }
     });
   // A missed study block goes to the free time it was offered. The page comes back with it
@@ -223,7 +238,10 @@ function Row({
   onMove: () => void;
   onTick: () => void;
 }) {
-  const tappable = (i.kind === "meal" && i.slot) || (i.kind === "cook" && i.cookIds?.length && !isDone);
+  const tappable =
+    (i.kind === "meal" && i.slot) ||
+    (i.kind === "cook" && i.cookIds?.length && !isDone) ||
+    (i.kind === "freeze" && i.freeze && !isDone);
   // The weigh-in opens its form under the row: one number, saved without leaving Today.
   const [weighing, setWeighing] = useState(false);
   const body = (

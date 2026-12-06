@@ -27,7 +27,10 @@ import {
   frozenOnArrival,
   goodStock,
   landShop,
+  freezeChanges,
+  freezesRaw,
   leftChanges,
+  packsOf,
   putBackFood,
   undoOf,
   undoShop,
@@ -52,7 +55,7 @@ import {
   type WeekView,
 } from "./state";
 import * as store from "./store";
-import { dinnersLeft, suggestPlan } from "./suggest";
+import { dinnersLeft, spareToUse, suggestPlan } from "./suggest";
 import { roundAgain, weekCost, withoutRound, type Kitchen } from "./combo";
 import { varietyFor } from "./variety";
 import type { Tag } from "./allergens";
@@ -208,11 +211,7 @@ export function planWeek(
       fail("You've cooked from this week already. Swap recipes one at a time instead.");
     // What the week can use up: what it finds in the kitchen, still good when it starts.
     const kitchen = kitchenOf(s, week);
-    const spare = Object.fromEntries(
-      goodStock(kitchen.stock, week)
-        .filter((x) => x.qty > 0)
-        .map((x) => [x.item, x.qty]),
-    );
+    const spare = spareToUse(goodStock(kitchen.stock, week));
     const minute = lifeMinutes(s.today);
     const plan = suggestPlan(
       s.profile,
@@ -790,6 +789,28 @@ export function setStock(
     }
     const rest = changes.filter((c) => !left(c));
     if (rest.length) await store.changeStock(rest, mode);
+    return {};
+  });
+}
+
+/**
+ * "Freeze it": the rest of a pack on its last good day goes into the item's frozen
+ * pack, out of the fridge's, so no list, plan or cost counts it as going off and
+ * later weeks use it for free. Only today's packs of food that freezes raw, and no
+ * more than the pack holds. With `undo`, the same amount goes back to that pack.
+ */
+export function freezePack(item: string, goodUntil: string, qty: number, undo = false): Promise<Result> {
+  return run(async () => {
+    const s = await state();
+    if (!freezesRaw(item)) fail(`'${item}' doesn't freeze.`);
+    if (goodUntil !== s.today) fail("Only food on its last good day can go in the freezer.");
+    if (!(qty > 0)) fail("Nothing to freeze.");
+    const packs = packsOf(s.stock.find((r) => r.item === item));
+    const from = undo ? packs.find((p) => p.goodUntil === null) : packs.find((p) => p.goodUntil === goodUntil);
+    if (!from || from.qty + 1e-6 < qty)
+      fail(undo ? "It isn't in the freezer any more." : "There isn't that much left.");
+    const changes = freezeChanges({ item, qty, goodUntil });
+    await store.changeStock(undo ? changes.map((c) => ({ ...c, qty: -(c.qty ?? 0) })) : changes, "add");
     return {};
   });
 }

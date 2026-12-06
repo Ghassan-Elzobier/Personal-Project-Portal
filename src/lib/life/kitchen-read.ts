@@ -10,9 +10,11 @@ import {
   AISLES,
   amount,
   goodOn,
+  isFrozen,
   listTotal,
   money,
   packLabel,
+  freezeText,
   packsOf,
   pastItsDate,
   soonToUse,
@@ -20,7 +22,7 @@ import {
   type Pack,
   type StockRow,
 } from "./shopping.ts";
-import { deliveryList, remainingNeeds, tripLists, weekView, type LifeState } from "./state.ts";
+import { deliveryList, freezeToday, remainingNeeds, tripLists, weekView, type LifeState } from "./state.ts";
 
 /** One ingredient as the Cupboard tab shows it. `goodUntil` is a date, YYYY-MM-DD. */
 export type CupboardRow = {
@@ -38,6 +40,8 @@ export type CupboardRow = {
   thenUntil: string | null;
   /** How much is past its date, when some of it is still good too ("200 g"). */
   pastAmount: string | null;
+  /** How much of it is in the freezer ("300 g"), when some is. */
+  frozenAmount: string | null;
   soon: boolean;
   /** Past its date: no list, plan or cost counts it any more. */
   past: boolean;
@@ -58,6 +62,7 @@ export function cupboardRows(s: Pick<LifeState, "stock" | "today">): CupboardRow
       const packs = packsOf(st);
       const good = packs.filter((p) => goodOn(p, s.today));
       const gone = packs.filter((p) => !goodOn(p, s.today));
+      const frozen = packs.filter((p) => isFrozen(i.key, p));
       const sum = (ps: Pack[]) => ps.reduce((t, p) => t + p.qty, 0);
       const shown = good.length ? good : packs;
       const dates = [...new Set(good.map((p) => p.goodUntil).filter((d): d is string => d !== null))];
@@ -73,6 +78,7 @@ export function cupboardRows(s: Pick<LifeState, "stock" | "today">): CupboardRow
         goodUntil: good.length ? (dates[0] ?? null) : (st?.goodUntil ?? null),
         thenUntil: dates[1] ?? null,
         pastAmount: good.length && gone.length ? amount(i, sum(gone)) : null,
+        frozenAmount: frozen.length ? amount(i, sum(frozen)) : null,
         soon: soon.has(i.key),
         past: past.has(i.key),
         known: Boolean(st),
@@ -96,6 +102,8 @@ type CupboardItem = {
   then_until?: string;
   /** How much is past its date, when some is still good too. */
   past_amount?: string;
+  /** How much of it is in the freezer. */
+  frozen_amount?: string;
   past_date?: true;
   use_soon?: true;
   still_to_use: { this_week: string | null; next_week: string | null };
@@ -202,12 +210,14 @@ export function kitchenRead(s: LifeState, which: "this" | "next", base: string) 
     return qty > 0 && i ? amount(i, qty) : null;
   };
 
+  const freezing = freezeToday(s);
   return {
     week: which,
     week_starts: v.start,
     shop,
     use_soon: soonToUse(s.stock, s.today).map((x) => ({ name: name(x.item), good_until: x.goodUntil })),
     past_date: pastItsDate(s.stock, s.today).map((x) => ({ name: name(x.item), good_until: x.goodUntil })),
+    ...(freezing.length ? { freeze_today: freezing.map((f) => freezeText(f)) } : {}),
     cooked_food: s.open
       .filter((b) => b.remaining > 0)
       .map((b) => ({ recipe: recipe(b.recipe)?.name ?? b.recipe, portions_left: b.remaining, where: b.location })),
@@ -221,6 +231,7 @@ export function kitchenRead(s: LifeState, which: "this" | "next", base: string) 
           good_until: r.goodUntil,
           ...(r.thenUntil ? { then_until: r.thenUntil } : {}),
           ...(r.pastAmount ? { past_amount: r.pastAmount } : {}),
+          ...(r.frozenAmount ? { frozen_amount: r.frozenAmount } : {}),
           ...(r.past && !r.pastAmount ? { past_date: true as const } : r.soon ? { use_soon: true as const } : {}),
           still_to_use: {
             this_week: thisWeek ? now : "not planned",

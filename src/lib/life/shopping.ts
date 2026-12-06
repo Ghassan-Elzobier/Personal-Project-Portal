@@ -231,38 +231,69 @@ export function goodOn(row: Pick<StockRow, "goodUntil">, date: string): boolean 
   return !row.goodUntil || date <= row.goodUntil;
 }
 
+/** Food that freezes raw: a pack's rest can go in the freezer on its last good day. */
+export function freezesRaw(item: string): boolean {
+  return INGREDIENTS.get(item)?.freezes === true;
+}
+
+/**
+ * A pack in the freezer: fresh food (it has a life in the fridge) kept with no date,
+ * as a shop freezes it on arrival and a "Freeze it" tick leaves it.
+ */
+export function isFrozen(item: string, p: Pick<Pack, "goodUntil">): boolean {
+  return p.goodUntil === null && INGREDIENTS.get(item)?.keeps !== undefined;
+}
+
 /**
  * The kitchen comes off a need first, oldest use first, from the pack that goes off
- * first among those still good on the day of each use. Returns what it covers, the
- * uses left to buy for, what is left of the stock after them, counted only while
- * still good after the last use (food that goes off first is waste, not spare), and
- * each pack's rest. The one rule every list, the planner and the next week use.
+ * first among those still good on the day of each use, then from the freezer. Returns
+ * what it covers, the uses left to buy for, what is left of the stock after them,
+ * counted only while still good after the last use (food that goes off first is
+ * waste, not spare), each pack's rest, and the uses that come out of the freezer.
+ * The one rule every list, the planner and the next week use.
+ *
+ * With `shopFor` (a fresh week's split), food that freezes raw also serves a use after
+ * its pack's date when the pack is still good on the day of the shop that would buy
+ * for it: what is left goes in the freezer on its last good day (`freezeDue`), so
+ * that shop doesn't buy another pack.
  */
 export function fromKitchen(
   n: Need,
   kept: StockRow | undefined,
-): { have: number; left: Use[]; over: number; rest: Pack[] } {
+  shopFor?: (u: Use) => string,
+): { have: number; left: Use[]; over: number; rest: Pack[]; frozen: Use[] } {
   const rest = packsOf(kept).map((p) => ({ ...p }));
+  const freezes = freezesRaw(n.item);
   let have = 0;
   const left: Use[] = [];
+  const frozen: Use[] = [];
   const uses = [...(n.at ?? [{ date: n.firstUse, qty: n.qty, use: n.uses[0] ?? "" }])].sort((a, b) =>
     a.date.localeCompare(b.date),
   );
   for (const u of uses) {
     let want = u.qty;
-    for (const p of rest) {
-      if (want <= 1e-9) break;
-      if (!goodOn(p, u.date)) continue;
-      const take = Math.min(p.qty, want);
-      p.qty -= take;
-      want -= take;
-      have += take;
+    let cold = 0;
+    const by = freezes && shopFor ? shopFor(u) : null;
+    // Fresh packs still good on the day first, then what is in the freezer or will be.
+    const fresh = (p: Pack) => goodOn(p, u.date) && !isFrozen(n.item, p);
+    const cool = (p: Pack) => isFrozen(n.item, p) || (by !== null && goodOn(p, by));
+    for (const takes of [fresh, (p: Pack) => !fresh(p) && cool(p)]) {
+      for (const p of rest) {
+        if (want <= 1e-9) break;
+        if (!takes(p)) continue;
+        const take = Math.min(p.qty, want);
+        p.qty -= take;
+        want -= take;
+        have += take;
+        if (takes !== fresh) cold += take;
+      }
     }
+    if (cold > 1e-6) frozen.push({ ...u, qty: cold });
     if (want > 1e-6) left.push({ ...u, qty: want });
   }
   const last = uses[uses.length - 1]?.date ?? n.firstUse;
   const over = rest.filter((p) => goodOn(p, last)).reduce((t, p) => t + p.qty, 0);
-  return { have, left, over, rest };
+  return { have, left, over, rest, frozen };
 }
 
 /**
@@ -277,6 +308,78 @@ export function kitchenAfter(stock: StockRow[], needs: Need[]): StockRow[] {
     const { have, rest } = fromKitchen(n, row);
     return row.packs ? withPacks(row, rest) : { ...row, qty: Math.max(0, row.qty - have) };
   });
+}
+
+/** Less than this share of a pack is not worth a freezer bag. */
+const FREEZE_MIN = 0.05;
+
+/** A pack to freeze today: how much, and the date it is good until (today). */
+export type FreezeDue = { item: string; qty: number; goodUntil: string };
+
+/**
+ * What to freeze today: the rest of each pack of food that freezes raw whose last
+ * good day is today, after the cooks and meals up to today have taken their share.
+ * The FSA allows freezing up to midnight on the use-by. `stock` is the kitchen still
+ * good today; `needs` what is still to cook and eat.
+ */
+export function freezeDue(stock: StockRow[], needs: Need[], today: string): FreezeDue[] {
+  const out: FreezeDue[] = [];
+  for (const row of stock) {
+    const item = INGREDIENTS.get(row.item);
+    if (!item?.freezes || item.staple) continue;
+    if (!packsOf(row).some((p) => p.goodUntil === today)) continue;
+    const n = needs.find((x) => x.item === row.item);
+    const upToToday = (n?.at ?? []).filter((u) => u.date <= today);
+    const { rest } = fromKitchen(
+      needsOf(upToToday.map((use) => ({ item: row.item, use })))[0] ?? emptyNeed(row.item, today),
+      row,
+    );
+    const qty = rest.filter((p) => p.goodUntil === today).reduce((t, p) => t + p.qty, 0);
+    const perPack = packInItemUnit(item, item.pack.qty, item.pack.unit);
+    if (qty >= perPack * FREEZE_MIN) out.push({ item: row.item, qty: cents(qty), goodUntil: today });
+  }
+  return out.sort((a, b) => a.item.localeCompare(b.item));
+}
+
+const emptyNeed = (item: string, date: string): Need => ({ item, qty: 0, firstUse: date, uses: [], at: [] });
+
+/** "Freeze the 300 g of pork mince today": the item Today and the Kitchen show. */
+export function freezeText(f: FreezeDue): string {
+  const item = INGREDIENTS.get(f.item);
+  if (!item) return "";
+  const name = item.name.toLowerCase();
+  return item.unit === "each"
+    ? `Freeze the ${amount(item, f.qty)} ${name} today`
+    : `Freeze the ${amount(item, f.qty)} of ${name} today`;
+}
+
+/** The changes a "Freeze it" tick makes: that amount off its dated pack, onto the item's frozen pack. */
+export function freezeChanges(f: FreezeDue): StockChange[] {
+  return [
+    { item: f.item, qty: -f.qty, good_until: f.goodUntil },
+    { item: f.item, qty: f.qty, good_until: null },
+  ];
+}
+
+/** The uses that take food out of the freezer, each item once a day, for a defrost reminder the evening before. */
+export function fromFreezer(
+  stock: StockRow[],
+  needs: Need[],
+): { item: string; date: string; qty: number; uses: string[] }[] {
+  const stockOf = new Map(stock.map((r) => [r.item, r]));
+  const out = new Map<string, { item: string; date: string; qty: number; uses: string[] }>();
+  for (const n of needs) {
+    const row = stockOf.get(n.item);
+    if (!row || INGREDIENTS.get(n.item)?.staple) continue;
+    for (const u of fromKitchen(n, row).frozen) {
+      const key = `${n.item}:${u.date}`;
+      const at = out.get(key) ?? { item: n.item, date: u.date, qty: 0, uses: [] };
+      at.qty += u.qty;
+      if (!at.uses.includes(u.use)) at.uses.push(u.use);
+      out.set(key, at);
+    }
+  }
+  return [...out.values()].sort((a, b) => a.date.localeCompare(b.date) || a.item.localeCompare(b.item));
 }
 
 /** Pack contents in the ingredient's own unit. */
@@ -332,7 +435,11 @@ export function buildList(
       checks: labelChecks(rules, item.watch, item.compound).filter((t) => !product?.checked.includes(t)),
       firstUse: n.firstUse,
       freezeOnArrival: Boolean(
-        packs > 0 && deliveredOn && item.storage === "fridge" && dayGap(deliveredOn, n.firstUse) > keepsDays,
+        packs > 0 &&
+        deliveredOn &&
+        item.storage === "fridge" &&
+        item.freezes &&
+        dayGap(deliveredOn, n.firstUse) > keepsDays,
       ),
       uses: n.uses,
     });
@@ -392,7 +499,12 @@ export function splitTrips(
       continue;
     }
     // Uses earlier on the first shop's own day come before it: no shop can buy for them.
-    const left = fromKitchen(n, stockOf.get(n.item)).left.filter((u) => !(u.date === sorted[0].date && beforeAll(u)));
+    // Food that freezes and is still good on the day of the shop that would buy for a
+    // use goes in the freezer instead of being bought again.
+    const shopDay = (u: Use) => sorted[tripFor(u)].date;
+    const left = fromKitchen(n, stockOf.get(n.item), shopDay).left.filter(
+      (u) => !(u.date === sorted[0].date && beforeAll(u)),
+    );
     if (!left.length) {
       covered.push(n.item);
       continue;
@@ -413,7 +525,8 @@ export function splitTrips(
     for (const g of groups) {
       const a = merged[merged.length - 1];
       if (a) {
-        const inDate = dayGap(out[a.trip].date, g.uses[g.uses.length - 1].date) <= keeps;
+        // Food that freezes raw keeps for a later use: its rest goes in the freezer on its last good day.
+        const inDate = item.freezes || dayGap(out[a.trip].date, g.uses[g.uses.length - 1].date) <= keeps;
         const saves = packs([...a.uses, ...g.uses]) < packs(a.uses) + packs(g.uses);
         if (inDate && (saves || keeps >= LONG_LIFE_DAYS)) {
           a.uses.push(...g.uses);
