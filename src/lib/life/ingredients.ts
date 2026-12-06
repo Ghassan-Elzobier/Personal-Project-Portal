@@ -46,8 +46,18 @@ export type Ingredient = {
   /** What you buy, and a rough price in pence. */
   pack: { qty: number; unit: Unit; pence: number };
   storage: Storage;
-  /** Days a fresh pack keeps once home, for "use soon" warnings. */
+  /** Days a fresh pack keeps once home, unopened, for "use soon" warnings. */
   keeps?: number;
+  /**
+   * Days what is left of a pack keeps once it is opened, from its label ("once opened,
+   * use within 2 days"); left out, it keeps as long as unopened. Once a cook or meal
+   * first takes from a pack, the rest is good until the sooner of the pack's own date
+   * and that day plus this (`openedRest` in shopping.ts), even for a tin in the
+   * cupboard: the FSA has an opened tin's leftovers go covered into the fridge. Labels
+   * are Sainsbury's own: cooked ham, pork sausages and passata 2 days, double cream and
+   * light coconut milk 3, Grana Padano 5; chopped tomatoes as passata.
+   */
+  opened?: number;
   /**
    * Whether it freezes raw, as its usual label allows: every food with a `keeps` says.
    * What is left of a pack that freezes goes in the freezer on its last good day (the
@@ -235,6 +245,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 6, unit: "each", pence: 275 },
     storage: "fridge",
     keeps: 4,
+    opened: 2,
     freezes: true,
     search: "pork sausages 6 pack",
     contains: ["gluten"],
@@ -281,6 +292,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 200, unit: "g", pence: 200 },
     storage: "fridge",
     keeps: 3,
+    opened: 2,
     freezes: true,
     search: "cooked ham slices",
     watch: ["soy"],
@@ -341,6 +353,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 300, unit: "ml", pence: 150 },
     storage: "fridge",
     keeps: 5,
+    opened: 3,
     freezes: false,
     search: "double cream 300ml",
     contains: ["milk"],
@@ -398,6 +411,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 200, unit: "g", pence: 350 },
     storage: "fridge",
     keeps: 28,
+    opened: 5,
     freezes: true,
     search: "grana padano 200g",
     contains: ["milk"],
@@ -832,6 +846,7 @@ const LIST: Ingredient[] = [
     unit: "g",
     pack: { qty: 400, unit: "g", pence: 45 },
     storage: "cupboard",
+    opened: 2,
     search: "chopped tomatoes 400g",
   },
   {
@@ -843,6 +858,7 @@ const LIST: Ingredient[] = [
     unit: "g",
     pack: { qty: 500, unit: "g", pence: 65 },
     storage: "cupboard",
+    opened: 2,
     search: "passata 500g",
   },
   {
@@ -1122,6 +1138,7 @@ const LIST: Ingredient[] = [
     unit: "ml",
     pack: { qty: 400, unit: "ml", pence: 95 },
     storage: "cupboard",
+    opened: 3,
     search: "coconut milk 400ml",
     contains: ["coconut"],
   },
