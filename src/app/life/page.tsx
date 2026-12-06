@@ -8,7 +8,7 @@ import { portionMacros } from "@/lib/life/nutrition";
 import { keptCold, spare, weekDays, type WeekPlan } from "@/lib/life/planner";
 import { recipe } from "@/lib/life/recipes";
 import { portionCost } from "@/lib/life/combo";
-import { buildList, listTotal, money } from "@/lib/life/shopping";
+import { buildList, goodStock, listTotal, money } from "@/lib/life/shopping";
 import {
   cookedIds,
   kitchenFor,
@@ -118,7 +118,11 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
 }
 
 function alts(s: LifeState, meal: "main" | "breakfast" | "shake", weekend = false): Alt[] {
-  const spareStock = Object.fromEntries(s.stock.filter((x) => x.qty > 0).map((x) => [x.item, x.qty]));
+  const spareStock = Object.fromEntries(
+    goodStock(s.stock, s.today)
+      .filter((x) => x.qty > 0)
+      .map((x) => [x.item, x.qty]),
+  );
   return rank(s.profile, meal, s.ratings, s.lastHad, spareStock, s.today)
     .filter((r) => (weekend ? true : !r.recipe.tags.includes("weekend")))
     .map((r) => {

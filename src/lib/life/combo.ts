@@ -27,7 +27,7 @@ import {
 import { mainProtein, recipe, type Recipe } from "./recipes.ts";
 import {
   buildList,
-  goodOn,
+  goodStock,
   linesFor,
   money,
   packInItemUnit,
@@ -395,7 +395,7 @@ export const ROUND_MAX = 1.15;
  * list's to judge, use by use (`fromKitchen`).
  */
 function goodFrom(k: Kitchen, start: string): Kitchen {
-  return { ...k, stock: k.stock.filter((row) => goodOn(row, start)) };
+  return { ...k, stock: goodStock(k.stock, start) };
 }
 
 function comboItem(key: string, k: Kitchen): ComboItem | null {

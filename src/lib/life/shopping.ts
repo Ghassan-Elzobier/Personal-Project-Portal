@@ -38,9 +38,81 @@ export type StockRow = {
   qty: number;
   /** For staples: what the list goes by (staples-count.ts turns a counted one low). */
   status: "have" | "low" | "out" | null;
-  /** Fresh food: the last day it is good. */
+  /** Fresh food: the last day it is good (with packs, the soonest pack's). */
   goodUntil: string | null;
+  /**
+   * Each pack in the kitchen with its own date, soonest first (undated last); `qty`
+   * is their total. Left out, the row is one pack of `qty` good until `goodUntil`.
+   */
+  packs?: Pack[];
 };
+
+/** One pack in the kitchen (or what is left of it): how much, and the last day it is good. */
+export type Pack = { qty: number; goodUntil: string | null };
+
+/** Soonest date first, undated last. */
+const byDate = (a: Pack, b: Pack) =>
+  a.goodUntil === b.goodUntil ? 0 : !a.goodUntil ? 1 : !b.goodUntil ? -1 : a.goodUntil.localeCompare(b.goodUntil);
+
+/** A row's packs with something in them, soonest first; a row with none listed is one pack. */
+export function packsOf(row: Pick<StockRow, "qty" | "goodUntil" | "packs"> | undefined): Pack[] {
+  if (!row) return [];
+  const packs = row.packs ?? [{ qty: row.qty, goodUntil: row.goodUntil }];
+  return packs.filter((p) => p.qty > 1e-9).sort(byDate);
+}
+
+/**
+ * A row holding these packs: two with the same date are one, and its amount and date
+ * are their total and the soonest. A row that listed no packs stays that way while
+ * it holds at most one.
+ */
+export function withPacks(row: StockRow, packs: Pack[]): StockRow {
+  const merged = new Map<string | null, number>();
+  for (const p of packs) if (p.qty > 1e-9) merged.set(p.goodUntil, (merged.get(p.goodUntil) ?? 0) + p.qty);
+  const kept = [...merged].map(([goodUntil, qty]) => ({ qty: cents(qty), goodUntil })).sort(byDate);
+  const qty = cents(kept.reduce((t, p) => t + p.qty, 0));
+  if (!row.packs && kept.length <= 1) return { ...row, qty, goodUntil: kept[0]?.goodUntil ?? row.goodUntil };
+  return { ...row, qty, goodUntil: kept[0]?.goodUntil ?? null, packs: kept };
+}
+
+/** The row without its packs listed, to make a row of some of them. */
+const unpacked = (row: StockRow): StockRow => ({
+  item: row.item,
+  qty: row.qty,
+  status: row.status,
+  goodUntil: row.goodUntil,
+});
+
+/** To the hundredth, as the kitchen keeps amounts. */
+const cents = (x: number) => Math.round(x * 100) / 100;
+
+/**
+ * What of a row is still good on a day: its packs past their date no longer count.
+ * Null when nothing is, unless it is a staple with a have, low or out to keep.
+ */
+export function goodPart(row: StockRow, date: string): StockRow | null {
+  const packs = packsOf(row);
+  const good = packs.filter((p) => goodOn(p, date));
+  if (good.length === packs.length) return row;
+  if (!good.length && row.status === null) return null;
+  return withPacks(row, good);
+}
+
+/** The kitchen as it can be used on a day: what is past its date by then is left out. */
+export function goodStock(stock: StockRow[], date: string): StockRow[] {
+  return stock.flatMap((row) => goodPart(row, date) ?? []);
+}
+
+/** A row with `qty` taken off, from the pack that goes off first, then the next. */
+export function minus(row: StockRow, qty: number): StockRow {
+  let left = qty;
+  const packs = packsOf(row).map((p) => {
+    const take = Math.min(p.qty, Math.max(0, left));
+    left -= take;
+    return { ...p, qty: p.qty - take };
+  });
+  return withPacks(row, packs);
+}
 
 /** One use of an ingredient: the day, how much, and the dish it is for. */
 /** One use of an ingredient: the day, how much, what for, and the minute it is cooked or eaten. */
@@ -160,39 +232,50 @@ export function goodOn(row: Pick<StockRow, "goodUntil">, date: string): boolean 
 }
 
 /**
- * The kitchen comes off a need first, oldest use first, while the stock is still good
- * on the day of each use. Returns what it covers, the uses left to buy for, and what
- * is left of the stock after them, counted only while still good after the last use
- * (food that goes off first is waste, not spare). The one rule every list, the
- * planner and the next week use.
+ * The kitchen comes off a need first, oldest use first, from the pack that goes off
+ * first among those still good on the day of each use. Returns what it covers, the
+ * uses left to buy for, what is left of the stock after them, counted only while
+ * still good after the last use (food that goes off first is waste, not spare), and
+ * each pack's rest. The one rule every list, the planner and the next week use.
  */
-export function fromKitchen(n: Need, kept: StockRow | undefined): { have: number; left: Use[]; over: number } {
-  let stock = Math.max(0, kept?.qty ?? 0);
+export function fromKitchen(
+  n: Need,
+  kept: StockRow | undefined,
+): { have: number; left: Use[]; over: number; rest: Pack[] } {
+  const rest = packsOf(kept).map((p) => ({ ...p }));
   let have = 0;
   const left: Use[] = [];
   const uses = [...(n.at ?? [{ date: n.firstUse, qty: n.qty, use: n.uses[0] ?? "" }])].sort((a, b) =>
     a.date.localeCompare(b.date),
   );
   for (const u of uses) {
-    const take = kept && goodOn(kept, u.date) ? Math.min(stock, u.qty) : 0;
-    stock -= take;
-    have += take;
-    if (u.qty - take > 1e-6) left.push({ ...u, qty: u.qty - take });
+    let want = u.qty;
+    for (const p of rest) {
+      if (want <= 1e-9) break;
+      if (!goodOn(p, u.date)) continue;
+      const take = Math.min(p.qty, want);
+      p.qty -= take;
+      want -= take;
+      have += take;
+    }
+    if (want > 1e-6) left.push({ ...u, qty: want });
   }
   const last = uses[uses.length - 1]?.date ?? n.firstUse;
-  return { have, left, over: kept && goodOn(kept, last) ? stock : 0 };
+  const over = rest.filter((p) => goodOn(p, last)).reduce((t, p) => t + p.qty, 0);
+  return { have, left, over, rest };
 }
 
 /**
  * The kitchen as a later week finds it: what these needs take comes off first, by the
- * same rule. Staples keep their have, low or out.
+ * same rule, pack by pack. Staples keep their have, low or out.
  */
 export function kitchenAfter(stock: StockRow[], needs: Need[]): StockRow[] {
   const needOf = new Map(needs.map((n) => [n.item, n]));
   return stock.map((row) => {
     const n = needOf.get(row.item);
     if (!n || INGREDIENTS.get(row.item)?.staple) return row;
-    return { ...row, qty: Math.max(0, row.qty - fromKitchen(n, row).have) };
+    const { have, rest } = fromKitchen(n, row);
+    return row.packs ? withPacks(row, rest) : { ...row, qty: Math.max(0, row.qty - have) };
   });
 }
 
@@ -452,55 +535,63 @@ export function delivery(
 
 /**
  * What Undo needs to put the kitchen back as it was before a shop: the amounts the
- * shop added, and each cupboard staple's status before it was marked "have".
+ * shop added (with the pack's date, when it has one, so Undo takes it from that pack
+ * alone), and each cupboard staple's status before it was marked "have".
  */
 export function undoOf(
-  changes: { item: string; add: number; status: "have" | null }[],
+  changes: { item: string; add: number; status: "have" | null; goodUntil?: string | null }[],
   stock: StockRow[],
-): { added: { item: string; qty: number }[]; restore: { item: string; status: StockRow["status"] }[] } {
+): {
+  added: { item: string; qty: number; goodUntil?: string | null }[];
+  restore: { item: string; status: StockRow["status"] }[];
+} {
   const before = (item: string) => stock.find((s) => s.item === item)?.status ?? null;
   return {
-    added: changes.filter((c) => c.add > 0).map((c) => ({ item: c.item, qty: c.add })),
+    added: changes
+      .filter((c) => c.add > 0)
+      .map((c) => ({ item: c.item, qty: c.add, ...("goodUntil" in c ? { goodUntil: c.goodUntil ?? null } : {}) })),
     restore: changes
       .filter((c) => c.status && before(c.item) !== c.status)
       .map((c) => ({ item: c.item, status: before(c.item) })),
   };
 }
 
-/** One change to a kitchen stock row, as `life_stock` takes it. */
+/**
+ * One change to the kitchen, as `life_stock` takes it. With `good_until` (null: the
+ * undated pack) it acts on that pack alone; without, on the item as a whole
+ * (supabase/migrations/20261206123000_life_kitchen_packs.sql).
+ */
 export type StockChange = { item: string; qty?: number; status?: StockRow["status"]; good_until?: string | null };
 
 /**
- * How a shop lands in the kitchen. A fresh pack of something whose remainder is past
- * its date replaces that remainder (`set` to nothing first), rather than topping it up
- * and giving it the new pack's date; then everything bought is added with its use-by.
- * Also returns what Undo needs: the food replaced and the use-bys moved.
+ * How a shop lands in the kitchen: each pack bought goes in beside what is already
+ * there, with its own use-by, and each staple is marked "have". A pack of the same
+ * food already past its date is binned (taken out, that pack alone), as the fresh one
+ * replaces it; a pack still good keeps its own date. Also returns what Undo needs:
+ * the packs binned, to put back as they were.
  */
 export function landShop(
   changes: { item: string; add: number; status: "have" | null; goodUntil: string | null }[],
   stock: StockRow[],
   on: string,
-): { set: StockChange[]; add: StockChange[]; dropped: DroppedBefore[]; dates: DateBefore[] } {
-  const rowOf = new Map(stock.map((r) => [r.item, r]));
-  const dropped: DroppedBefore[] = [];
-  const dates: DateBefore[] = [];
-  for (const c of changes) {
-    const row = rowOf.get(c.item);
-    if (c.add > 0 && row && row.qty > 0 && !goodOn(row, on))
-      dropped.push({ item: c.item, qty: row.qty, goodUntil: row.goodUntil });
-    if (c.goodUntil && (row?.goodUntil ?? null) !== c.goodUntil)
-      dates.push({ item: c.item, goodUntil: row?.goodUntil ?? null });
-  }
+): { add: StockChange[]; dropped: DroppedBefore[] } {
+  const dropped = changes
+    .filter((c) => c.add > 0)
+    .flatMap((c) =>
+      packsOf(stock.find((r) => r.item === c.item))
+        .filter((p) => !goodOn(p, on))
+        .map((p) => ({ item: c.item, qty: p.qty, goodUntil: p.goodUntil })),
+    );
   return {
-    set: dropped.map((d) => ({ item: d.item, qty: 0 })),
-    add: changes.map((c) => ({
-      item: c.item,
-      qty: c.add,
-      ...(c.status ? { status: c.status } : {}),
-      ...(c.goodUntil ? { good_until: c.goodUntil } : {}),
-    })),
+    add: [
+      ...dropped.map((d) => ({ item: d.item, qty: -d.qty, good_until: d.goodUntil })),
+      ...changes.map((c) => ({
+        item: c.item,
+        ...(c.add > 0 ? { qty: c.add, good_until: c.goodUntil } : {}),
+        ...(c.status ? { status: c.status } : {}),
+      })),
+    ],
     dropped,
-    dates,
   };
 }
 
@@ -512,23 +603,64 @@ export function frozenOnArrival(lines: ListLine[], got: string[]): FrozenOnArriv
 }
 
 /**
- * What takes a shop back exactly: its amounts off, staples' have / low / out and the
- * old use-bys back (`add`), then the food it replaced back with its own date (`set`).
+ * What takes a shop back exactly: each pack's amount off that pack, staples' have, low
+ * or out back, and the packs past their date it binned back with their own dates. A
+ * shop landed before packs kept their own dates (one amount per item) also recorded
+ * the use-bys it moved: those go back before the binned food.
  */
 export function undoShop(r: {
-  added?: { item: string; qty: number }[];
+  added?: { item: string; qty: number; goodUntil?: string | null }[];
   restore?: { item: string; status: StockRow["status"] }[];
   dropped?: DroppedBefore[];
   dates?: DateBefore[];
-}): { add: StockChange[]; set: StockChange[] } {
-  return {
-    add: [
-      ...(r.added ?? []).map((c) => ({ item: c.item, qty: -c.qty })),
-      ...(r.restore ?? []).map((x) => ({ item: x.item, status: x.status })),
-      ...(r.dates ?? []).map((d) => ({ item: d.item, good_until: d.goodUntil })),
-    ],
-    set: (r.dropped ?? []).map((d) => ({ item: d.item, qty: d.qty, good_until: d.goodUntil })),
-  };
+}): StockChange[] {
+  return [
+    ...(r.added ?? []).map((c) => ({
+      item: c.item,
+      qty: -c.qty,
+      ...("goodUntil" in c ? { good_until: c.goodUntil ?? null } : {}),
+    })),
+    ...(r.restore ?? []).map((x) => ({ item: x.item, status: x.status })),
+    ...(r.dates ?? []).map((d) => ({ item: d.item, good_until: d.goodUntil })),
+    ...(r.dropped ?? []).map((d) => ({ item: d.item, qty: d.qty, good_until: d.goodUntil })),
+  ];
+}
+
+/**
+ * The changes that leave `qty` of an item in the kitchen, typed in the Cupboard, with
+ * every pack keeping its own date: less comes off the pack that goes off first (one
+ * past its date before all), more goes on the pack that keeps longest. As `add`
+ * changes, each naming its pack.
+ */
+export function leftChanges(row: StockRow | undefined, item: string, qty: number): StockChange[] {
+  const packs = packsOf(row);
+  const total = packs.reduce((t, p) => t + p.qty, 0);
+  if (qty > total + 1e-9)
+    return [{ item, qty: cents(qty - total), good_until: packs[packs.length - 1]?.goodUntil ?? null }];
+  let off = total - Math.max(0, qty);
+  const out: StockChange[] = [];
+  for (const p of packs) {
+    if (off <= 1e-9) break;
+    const take = Math.min(p.qty, off);
+    off -= take;
+    out.push({ item, qty: -cents(take), good_until: p.goodUntil });
+  }
+  return out;
+}
+
+/**
+ * Where unticking a meal puts its food back: on the pack that keeps longest among
+ * those still good today, else the one that kept longest. With no pack left, food
+ * that goes off counts for today only, so it is never kept on the books for ever.
+ */
+export function putBackFood(food: { item: string; qty: number }[], stock: StockRow[], today: string): StockChange[] {
+  return food.map((f) => {
+    const packs = packsOf(stock.find((r) => r.item === f.item));
+    const good = packs.filter((p) => goodOn(p, today));
+    const to = good[good.length - 1] ?? packs[packs.length - 1];
+    const keeps = INGREDIENTS.get(f.item)?.keeps;
+    return { item: f.item, qty: f.qty, good_until: to ? to.goodUntil : keeps !== undefined ? today : null };
+  });
 }
 
 /** What a cook takes out of the kitchen, staples aside: `stapleUse` (staples-count.ts) counts those. */
@@ -548,20 +680,42 @@ export function cookUse(r: Recipe, portions: number, scale: number): { item: str
  */
 export function spareUntil(l: ListLine, kept: StockRow | undefined, boughtOn: string): string | null {
   if (l.spare <= 0 || l.item.staple || l.freezeOnArrival) return null;
-  if (l.packs === 0) return kept?.goodUntil ?? null;
+  if (l.packs === 0) {
+    // What is left over is in the packs that go off last.
+    let rest = 0;
+    let until: string | null = null;
+    for (const p of packsOf(kept).reverse()) {
+      rest += p.qty;
+      until = p.goodUntil;
+      if (rest >= l.spare - 1e-6) break;
+    }
+    return until;
+  }
   const keeps = l.item.keeps;
   return keeps !== undefined && keeps < LONG_LIFE_DAYS ? addDays(boughtOn, keeps) : null;
 }
 
-/** Fresh food past its date: none of it counts any more, and the Cupboard says so. */
+/**
+ * Fresh food past its date, each item once with how much is past and the latest such
+ * date: none of it counts any more, and the Cupboard says so.
+ */
 export function pastItsDate(stock: StockRow[], today: string): StockRow[] {
-  return stock.filter((s) => s.qty > 0 && !goodOn(s, today));
+  return stock.flatMap((s) => {
+    const past = packsOf(s).filter((p) => !goodOn(p, today));
+    if (!past.length) return [];
+    return [{ ...withPacks(unpacked(s), past), goodUntil: past[past.length - 1].goodUntil }];
+  });
 }
 
-/** Fresh food close to its date and still good, soonest first. */
+/** Fresh food close to its date and still good, each item once with how much and its soonest date, soonest first. */
 export function soonToUse(stock: StockRow[], today: string, withinDays = 2): StockRow[] {
   return stock
-    .filter((s) => s.qty > 0 && s.goodUntil && goodOn(s, today) && dayGap(today, s.goodUntil) <= withinDays)
+    .flatMap((s) => {
+      const soon = packsOf(s).filter(
+        (p) => p.goodUntil && goodOn(p, today) && dayGap(today, p.goodUntil) <= withinDays,
+      );
+      return soon.length ? [withPacks(unpacked(s), soon)] : [];
+    })
     .sort((a, b) => (a.goodUntil ?? "").localeCompare(b.goodUntil ?? ""));
 }
 

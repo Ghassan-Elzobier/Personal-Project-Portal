@@ -1,7 +1,7 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { cooksToLog, eatenBeforeCooked, takenFromStock, type CookedNote } from "./cooked";
+import { afterTaking, cooksToLog, eatenBeforeCooked, takenFromStock, type CookedNote } from "./cooked";
 import { INGREDIENTS, isSainsburysProduct, type Unit } from "./ingredients";
 import { lowestKg } from "./gym/program";
 import { lifeMinutes, loadLife } from "./load";
@@ -25,8 +25,10 @@ import {
   buildList,
   cookUse,
   frozenOnArrival,
-  goodOn,
+  goodStock,
   landShop,
+  leftChanges,
+  putBackFood,
   undoOf,
   undoShop,
   weekNeeds,
@@ -207,7 +209,9 @@ export function planWeek(
     // What the week can use up: what it finds in the kitchen, still good when it starts.
     const kitchen = kitchenOf(s, week);
     const spare = Object.fromEntries(
-      kitchen.stock.filter((x) => x.qty > 0 && goodOn(x, week)).map((x) => [x.item, x.qty]),
+      goodStock(kitchen.stock, week)
+        .filter((x) => x.qty > 0)
+        .map((x) => [x.item, x.qty]),
     );
     const minute = lifeMinutes(s.today);
     const plan = suggestPlan(
@@ -492,14 +496,16 @@ async function eatFromCupboard(
   const food = cookUse(r, 1, p.scale);
   const staples = stapleUse(r, 1, p.scale);
   if (!now) {
-    await store.changeStock([...food, ...putBack(staples, stock)], "add");
+    await store.changeStock([...putBackFood(food, stock, s.today), ...putBack(staples, stock)], "add");
     return stock;
   }
   const ahead = staplesAhead(needsAhead(s, { meal: `${p.date}:${p.slot}` }), s.today);
-  const counted = countDown(staples, stock, ahead, s.products);
+  // Food comes off the pack that goes off first among those still good that day.
+  const taken = takenFromStock(food, stock, p.date < s.today ? p.date : s.today);
+  const counted = countDown(staples, afterTaking(stock, taken), ahead, s.products);
   await store.changeStock(
     [
-      ...food.map((u) => ({ item: u.item, qty: -u.qty })),
+      ...taken.map((t) => ({ ...t, qty: -t.qty })),
       ...counted.taken.map((t) => ({
         item: t.item,
         qty: -t.qty,
@@ -623,13 +629,14 @@ async function logCook(s: LifeState, start: string, cookId: string): Promise<Coo
   // spare portions if the dish freezes (unless a fresh week keeps them for next week).
   const freeze = freezeCount(plan!, c!, placed);
   const staples = countStaples(s, stapleUse(r!, c!.portions, c!.scale), { start, cook: cookId });
+  const day = s.today < c!.date ? s.today : c!.date;
   const batch = await store.cook({
     recipe: r!.key,
-    day: s.today < c!.date ? s.today : c!.date,
+    day,
     portions: c!.portions,
     scale: c!.scale,
     freeze,
-    used: [...takenFromStock(cookUse(r!, c!.portions, c!.scale), s.stock), ...staples.taken],
+    used: [...takenFromStock(cookUse(r!, c!.portions, c!.scale), s.stock, day), ...staples.taken],
     planStart: start,
     cookId,
   });
@@ -692,7 +699,7 @@ export function cookExtra(recipeKey: string, portions: number): Promise<Result> 
       portions,
       scale,
       freeze: 0,
-      used: [...takenFromStock(cookUse(r!, portions, scale), s.stock), ...staples.taken],
+      used: [...takenFromStock(cookUse(r!, portions, scale), s.stock, s.today), ...staples.taken],
     });
     await lowerStaples(staples.low);
     return {};
@@ -765,7 +772,24 @@ export function setStock(
 ): Promise<Result> {
   return run(async () => {
     for (const c of changes) if (!INGREDIENTS.has(c.item)) fail(`Unknown ingredient ${c.item}.`);
-    await store.changeStock(changes, mode);
+    // How much is left of some food, typed in the Cupboard: each pack keeps its date.
+    const left = (c: (typeof changes)[number]) =>
+      mode === "set" && c.qty !== undefined && !("status" in c) && !("good_until" in c);
+    if (changes.some(left)) {
+      const s = await state();
+      await store.changeStock(
+        changes.filter(left).flatMap((c) =>
+          leftChanges(
+            s.stock.find((r) => r.item === c.item),
+            c.item,
+            c.qty!,
+          ),
+        ),
+        "add",
+      );
+    }
+    const rest = changes.filter((c) => !left(c));
+    if (rest.length) await store.changeStock(rest, mode);
     return {};
   });
 }
@@ -828,16 +852,13 @@ export function confirmDelivery(start: string, got: string[]): Promise<Result<{ 
 }
 
 /**
- * The stock steps that put a shop into the kitchen (a fresh pack replaces a remainder
- * past its date), and what Undo needs to put the kitchen back exactly as it was.
+ * The stock steps that put a shop into the kitchen (each pack beside what is there,
+ * with its own date; one past its date is binned), and what Undo needs to put the kitchen back exactly as it was.
  * `store.landShop` writes the steps and the plan together.
  */
 function landInKitchen(changes: ReturnType<typeof countedDelivery>, s: LifeState) {
   const landed = landShop(changes, s.stock, s.today);
-  const steps: store.StockStep[] = [
-    { mode: "set", changes: landed.set },
-    { mode: "add", changes: landed.add },
-  ];
+  const steps: store.StockStep[] = [{ mode: "add", changes: landed.add }];
   const { added, restore } = undoOf(changes, s.stock);
   return {
     steps,
@@ -845,7 +866,6 @@ function landInKitchen(changes: ReturnType<typeof countedDelivery>, s: LifeState
       added,
       ...(restore.length ? { restore } : {}),
       ...(landed.dropped.length ? { dropped: landed.dropped } : {}),
-      ...(landed.dates.length ? { dates: landed.dates } : {}),
     },
   };
 }
@@ -877,11 +897,7 @@ export function undoDelivery(start: string): Promise<Result> {
  * staples, dates and the food it replaced. `store.landShop` writes them with the plan.
  */
 function unshop(record: Parameters<typeof undoShop>[0]): store.StockStep[] {
-  const undo = undoShop(record);
-  return [
-    { mode: "add", changes: undo.add },
-    { mode: "set", changes: undo.set },
-  ];
+  return [{ mode: "add", changes: undoShop(record) }];
 }
 
 /** A fresh week's shop is done: what you got goes into stock, fresh food with its use-by. */

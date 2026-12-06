@@ -1179,6 +1179,10 @@ export function CupboardView({
     amount: string | null;
     status: "have" | "low" | "out" | null;
     goodUntil: string | null;
+    /** The next pack's date, when another pack still good has a later one. */
+    thenUntil: string | null;
+    /** How much is past its date, when some of it is still good too. */
+    pastAmount: string | null;
     soon: boolean;
     /** Past its date: no list, plan or cost counts it any more. */
     past: boolean;
@@ -1235,12 +1239,13 @@ export function CupboardView({
                               : "Not checked"
                       }${r.amount ? ` · about ${r.amount} left` : ""}`
                     : (r.amount ?? "None")}
-                  {r.past
+                  {r.past && !r.pastAmount
                     ? " · past its date: no longer counted"
                     : r.goodUntil
-                      ? ` · good until ${r.goodUntil.toLowerCase()}`
+                      ? ` · good until ${r.goodUntil.toLowerCase()}${r.thenUntil ? `, then ${r.thenUntil.toLowerCase()}` : ""}`
                       : ""}
                   {r.soon ? " · use soon" : ""}
+                  {r.pastAmount ? ` · ${r.pastAmount} past its date: no longer counted` : ""}
                 </p>
               </div>
               {r.staple ? (

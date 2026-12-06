@@ -14,6 +14,7 @@ import type { Recipe } from "./recipes.ts";
 import {
   delivery,
   linesFor,
+  minus,
   packInItemUnit,
   type ListLine,
   type Need,
@@ -105,7 +106,7 @@ export function countDown(
     if (!item?.staple || !row || !counted(row)) continue;
     const qty = Math.min(cents(u.qty), row.qty);
     if (!(qty > 0)) continue;
-    row.qty = cents(row.qty - qty);
+    Object.assign(row, minus(row, qty));
     taken.push({ item: u.item, qty });
     const product = products.find((p) => p.item === u.item);
     if (row.status === "have" && row.qty < lowBelow(item, product, ahead.get(u.item) ?? 0)) {
