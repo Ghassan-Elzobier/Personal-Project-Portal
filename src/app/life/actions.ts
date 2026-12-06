@@ -2,7 +2,7 @@
 
 import { requireOwner } from "@/lib/auth/access";
 import type { Tag } from "@/lib/life/allergens";
-import type { Unit } from "@/lib/life/ingredients";
+import type { PackUnit } from "@/lib/life/ingredients";
 import type { Slot } from "@/lib/life/nutrition";
 import { isOtherSize, type OtherSize } from "@/lib/life/other-meal";
 import * as ops from "@/lib/life/operations";
@@ -190,7 +190,7 @@ export async function saveProduct(input: {
   url: string;
   name: string;
   packQty: number;
-  packUnit: Unit;
+  packUnit: PackUnit;
   pence: number | null;
   checked: Tag[];
 }) {
