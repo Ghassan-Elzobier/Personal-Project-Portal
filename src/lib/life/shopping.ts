@@ -244,6 +244,66 @@ export function isFrozen(item: string, p: Pick<Pack, "goodUntil">): boolean {
   return p.goodUntil === null && INGREDIENTS.get(item)?.keeps !== undefined;
 }
 
+/** One pack as the catalogue's typical one, in the item's own unit. */
+const typicalPack = (item: Ingredient) => packInItemUnit(item, item.pack.qty, item.pack.unit);
+
+/**
+ * What a cook or meal opens: of a pack's rest after it took some on a day (`p`, with
+ * what is left in it), the part of a pack it opened, good until that day plus the
+ * item's opened life (`opened` in ingredients.ts). Whole packs left stay unopened.
+ * Null when nothing was opened, the item keeps as long opened, the pack is frozen, or
+ * the pack's own date comes first: what is left is good until the sooner of the two.
+ */
+export function openedRest(item: string, p: Pack, on: string): Pack | null {
+  const ing = INGREDIENTS.get(item);
+  if (!ing || ing.opened === undefined || ing.staple || isFrozen(item, p)) return null;
+  const per = typicalPack(ing);
+  const part = cents(p.qty % per);
+  if (part < 0.01 || per - part < 0.01) return null;
+  const until = addDays(on, ing.opened);
+  return p.goodUntil && p.goodUntil <= until ? null : { qty: part, goodUntil: until };
+}
+
+/**
+ * Food whose opened rest goes off and can't wait in the freezer (passata, opened
+ * tins, double cream): a later use past its opened life needs a pack of its own.
+ */
+export function opensShort(item: Ingredient): boolean {
+  return item.opened !== undefined && !item.freezes && !item.staple;
+}
+
+/**
+ * Packs to buy for these uses of food that `opensShort`: each use takes from the pack
+ * opened before while it is still good, else opens new ones. Returns the packs, the
+ * opened rest that goes off before a use could finish it (`wasted`), and what is left
+ * open after the last use (`rest`).
+ */
+export function openedPacks(
+  item: Ingredient,
+  uses: Use[],
+  perPack: number,
+): { packs: number; wasted: number; rest: number } {
+  let packs = 0;
+  let wasted = 0;
+  let open = 0;
+  let until = "";
+  for (const u of [...uses].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (open > 1e-9 && u.date > until) {
+      wasted += open;
+      open = 0;
+    }
+    const take = Math.min(open, u.qty);
+    open -= take;
+    const want = u.qty - take;
+    if (want <= 1e-6) continue;
+    const n = Math.max(1, Math.ceil(want / perPack - 0.02));
+    packs += n;
+    open = Math.max(0, n * perPack - want);
+    until = addDays(u.date, item.opened ?? 0);
+  }
+  return { packs, wasted: cents(wasted), rest: cents(open) };
+}
+
 /**
  * The kitchen comes off a need first, oldest use first, from the pack that goes off
  * first among those still good on the day of each use, then from the freezer. Returns
@@ -256,6 +316,10 @@ export function isFrozen(item: string, p: Pick<Pack, "goodUntil">): boolean {
  * its pack's date when the pack is still good on the day of the shop that would buy
  * for it: what is left goes in the freezer on its last good day (`freezeDue`), so
  * that shop doesn't buy another pack.
+ *
+ * A use that opens a pack leaves its rest good until the sooner of the pack's date
+ * and the use's day plus the item's opened life (`openedRest`), so a later use past
+ * that is bought for, and the rest left over is not spare.
  */
 export function fromKitchen(
   n: Need,
@@ -277,6 +341,7 @@ export function fromKitchen(
     // Fresh packs still good on the day first, then what is in the freezer or will be.
     const fresh = (p: Pack) => goodOn(p, u.date) && !isFrozen(n.item, p);
     const cool = (p: Pack) => isFrozen(n.item, p) || (by !== null && goodOn(p, by));
+    const opened: Pack[] = [];
     for (const takes of [fresh, (p: Pack) => !fresh(p) && cool(p)]) {
       for (const p of rest) {
         if (want <= 1e-9) break;
@@ -286,8 +351,16 @@ export function fromKitchen(
         want -= take;
         have += take;
         if (takes !== fresh) cold += take;
+        else if (take > 1e-9) opened.push(p);
       }
     }
+    for (const p of opened) {
+      const o = openedRest(n.item, p, u.date);
+      if (!o) continue;
+      p.qty -= o.qty;
+      rest.push(o);
+    }
+    if (opened.length) rest.sort(byDate);
     if (cold > 1e-6) frozen.push({ ...u, qty: cold });
     if (want > 1e-6) left.push({ ...u, qty: want });
   }
@@ -414,9 +487,13 @@ export function buildList(
       have = s?.status === "have" ? n.qty : 0;
       packs = s?.status === "have" ? 0 : 1;
     } else {
-      ({ have, over } = fromKitchen(n, s));
+      let left: Use[];
+      ({ have, over, left } = fromKitchen(n, s));
       const short = n.qty - have;
-      packs = short > 0 ? Math.max(1, Math.ceil(short / perPack - 0.02)) : 0;
+      if (opensShort(item) && left.length) {
+        // A use past the opened life of the pack before it opens a pack of its own.
+        packs = openedPacks(item, left, perPack).packs;
+      } else packs = short > 0 ? Math.max(1, Math.ceil(short / perPack - 0.02)) : 0;
     }
     const unitPence = product?.pence ?? item.pack.pence;
     const keepsDays = item.keeps ?? Infinity;
@@ -511,7 +588,10 @@ export function splitTrips(
     }
     const product = productOf.get(n.item);
     const perPack = packInItemUnit(item, product?.packQty ?? item.pack.qty, product?.packUnit ?? item.pack.unit);
-    const packs = (us: Use[]) => Math.max(1, Math.ceil(us.reduce((t, u) => t + u.qty, 0) / perPack - 0.02));
+    const packs = (us: Use[]) =>
+      opensShort(item)
+        ? openedPacks(item, us, perPack).packs
+        : Math.max(1, Math.ceil(us.reduce((t, u) => t + u.qty, 0) / perPack - 0.02));
     const keeps = item.keeps ?? Infinity;
 
     const groups: { trip: number; uses: Use[] }[] = [];

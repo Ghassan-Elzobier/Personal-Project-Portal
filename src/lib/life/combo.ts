@@ -27,10 +27,13 @@ import {
 import { mainProtein, recipe, type Recipe } from "./recipes.ts";
 import {
   buildList,
+  fromKitchen,
   goodStock,
   isFrozen,
   linesFor,
   money,
+  openedPacks,
+  opensShort,
   packInItemUnit,
   packsOf,
   splitTrips,
@@ -55,6 +58,11 @@ export type ComboItem = {
   staple?: "in" | "out";
   /** Left over, it goes off before another week can use it. */
   perishable: boolean;
+  /**
+   * Keeps for weeks unopened but not once opened (passata, an opened tin): of what is
+   * left over, only the opened pack's rest goes off, never a whole pack.
+   */
+  openedOnly?: boolean;
   /** Of `have`, what is in the freezer: used last, and kept when left over, so never waste. */
   frozen?: number;
 };
@@ -188,7 +196,11 @@ export function itemCost(it: ComboItem, q: number): { pence: number; waste: numb
 
 /** What a leftover is worth when it goes off: the freezer's part is used last and keeps, so it never is. */
 function wasteOf(it: ComboItem, left: number): number {
-  const off = left - (it.frozen ?? 0);
+  let off = left - (it.frozen ?? 0);
+  if (it.openedOnly && off > 1e-9) {
+    const part = off % it.perPack;
+    off = it.perPack - part < 1e-6 ? 0 : part;
+  }
   return it.perishable && off > 1e-9 ? (off / it.perPack) * it.pence : 0;
 }
 const NOTHING = { pence: 0, waste: 0, buy: false };
@@ -419,7 +431,10 @@ function comboItem(key: string, k: Kitchen): ComboItem | null {
     pence: product?.pence ?? ing.pack.pence,
     have: ing.staple ? 0 : Math.max(0, row?.qty ?? 0),
     ...(ing.staple ? { staple: row?.status === "have" ? ("in" as const) : ("out" as const) } : {}),
-    perishable: !ing.staple && ing.storage === "fridge" && (ing.keeps ?? Infinity) < LONG_LIFE_DAYS,
+    // Fresh food goes off wherever it is kept (bread in the bread bin too), and food
+    // that keeps less long once opened goes off once a pack is open.
+    perishable: !ing.staple && ((ing.keeps ?? Infinity) < LONG_LIFE_DAYS || opensShort(ing)),
+    ...(opensShort(ing) && (ing.keeps ?? Infinity) >= LONG_LIFE_DAYS ? { openedOnly: true } : {}),
     frozen: packsOf(row)
       .filter((p) => isFrozen(key, p))
       .reduce((t, p) => t + p.qty, 0),
@@ -477,6 +492,18 @@ function costOfPlaced(plan: WeekPlan, placed: Placement[], k: Kitchen): WeekCost
   for (const key of new Set([...need.keys(), ...k.stock.filter((x) => x.qty > 0).map((x) => x.item)])) {
     const it = comboItem(key, k);
     if (!it?.perishable) continue;
+    const ing = INGREDIENTS.get(key)!;
+    const n = needs.find((x) => x.item === key);
+    if (n && opensShort(ing)) {
+      // Use by use: an opened pack's rest that goes off before the next use, and what is open at the end.
+      const left = fromKitchen(
+        n,
+        k.stock.find((x) => x.item === key),
+      ).left;
+      const o = openedPacks(ing, left, it.perPack);
+      waste += ((o.wasted + o.rest) / it.perPack) * it.pence;
+      continue;
+    }
     waste += wasteOf(it, it.have + (bought.get(key) ?? 0) - (need.get(key) ?? 0));
   }
   let kcal = 0;
@@ -565,20 +592,29 @@ export function planCombo(input: {
   // In a fresh week, food that would not keep from the first shop to the day it is
   // used is bought on the shop before that day, so it counts once per shop.
   const tripDates = fresh ? (week.trips ?? []).map((t) => t.date).sort() : [];
-  const shopFor = (key: string, date: string) => {
+  const shopOf = (key: string, date: string) => {
     if (!tripDates.length || daysUntil(tripDates[0], date) <= (INGREDIENTS.get(key)?.keeps ?? Infinity)) return 0;
     return tripDates.reduce((at, d, i) => (d <= date ? i : at), 0);
   };
+  // Food whose opened rest goes off and can't be frozen counts once for each stretch of
+  // its opened life ("0" is the first shop's first stretch): a pack opened on Monday that
+  // keeps 3 days does not serve Friday, which needs a pack of its own.
+  const shopFor = (key: string, date: string) => {
+    const shop = shopOf(key, date);
+    const ing = INGREDIENTS.get(key);
+    const stretch = ing && opensShort(ing) ? Math.floor(daysUntil(week.start, date) / ((ing.opened ?? 0) + 1)) : 0;
+    return stretch ? `${shop}:${stretch}` : `${shop}`;
+  };
   const index = new Map<string, number>();
   const items: ComboItem[] = [];
-  const indexOf = (key: string, shop: number) => {
+  const indexOf = (key: string, shop: string) => {
     let i = index.get(`${key}#${shop}`);
     if (i === undefined) {
       const it = comboItem(key, k);
       if (!it) return -1;
       i = items.length;
       // What the kitchen has is used first, so it counts against the first shop.
-      items.push(shop ? { ...it, have: 0 } : it);
+      items.push(shop !== "0" ? { ...it, have: 0 } : it);
       index.set(`${key}#${shop}`, i);
     }
     return i;

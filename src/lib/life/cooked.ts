@@ -4,7 +4,7 @@
 // and how to tell the owner. Pure, so it is tested.
 
 import type { Placement } from "./planner.ts";
-import { goodOn, minus, packsOf, withPacks, type Pack, type StockRow } from "./shopping.ts";
+import { goodOn, minus, openedRest, packsOf, withPacks, type Pack, type StockRow } from "./shopping.ts";
 import type { MealLog } from "./state.ts";
 
 /** A cook logged because a meal from it was eaten. */
@@ -38,6 +38,12 @@ export function eatenBeforeCooked(
  * A row with its packs listed gives from the pack that goes off first among those
  * still good on the day (`on`), then the next, each amount naming its pack so Undo
  * puts it back there; food past its date is left where it is.
+ *
+ * A take that opens a pack of food that keeps less long once opened moves the rest of
+ * that pack onto its sooner date (`openedRest`), the day of the take plus its opened
+ * life: two more amounts, onto the pack it came from and (negative) off the new date,
+ * so taking moves it and Undo moves it back. The freeze prompt and the waste costing
+ * then go by that day.
  */
 export function takenFromStock(
   uses: { item: string; qty: number }[],
@@ -63,14 +69,28 @@ export function takenFromStock(
           .map((p) => ({ ...p })),
       );
     let want = u.qty;
-    for (const p of left.get(u.item)!) {
+    const packs = left.get(u.item)!;
+    const opened: Pack[] = [];
+    for (const p of packs) {
       if (want <= 1e-9) break;
       const qty = Math.min(p.qty, Math.round(Math.min(p.qty, want) * 10) / 10);
       if (!(qty > 0)) continue;
       p.qty -= qty;
       want -= qty;
       out.push({ item: u.item, qty, good_until: p.goodUntil });
+      opened.push(p);
     }
+    for (const p of opened) {
+      const o = on ? openedRest(u.item, p, on) : null;
+      if (!o) continue;
+      out.push(
+        { item: u.item, qty: o.qty, good_until: p.goodUntil },
+        { item: u.item, qty: -o.qty, good_until: o.goodUntil },
+      );
+      p.qty -= o.qty;
+      packs.push(o);
+    }
+    if (opened.length) left.set(u.item, packsOf({ qty: 0, goodUntil: null, packs }));
   }
   return out;
 }
@@ -85,13 +105,15 @@ export function afterTaking(stock: StockRow[], taken: { item: string; qty: numbe
       rows.set(t.item, minus(row, t.qty));
       continue;
     }
+    const until = t.good_until ?? null;
+    const packs = packsOf(row);
+    // A negative amount (an opened rest moved onto its sooner date) makes its pack if need be.
+    const all = packs.some((p) => p.goodUntil === until) ? packs : [...packs, { qty: 0, goodUntil: until }];
     rows.set(
       t.item,
       withPacks(
         row,
-        packsOf(row).map((p) =>
-          p.goodUntil === (t.good_until ?? null) ? { ...p, qty: Math.max(0, p.qty - t.qty) } : p,
-        ),
+        all.map((p) => (p.goodUntil === until ? { ...p, qty: Math.max(0, p.qty - t.qty) } : p)),
       ),
     );
   }
