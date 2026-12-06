@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { requireOwner } from "@/lib/auth/access";
 import { addDays, shortDate } from "@/lib/dates/week";
 import { labelTags, TAG_LABELS } from "@/lib/life/allergens";
-import { INGREDIENTS } from "@/lib/life/ingredients";
 import { fridgeEatBy, nextFineUntil } from "@/lib/life/leftovers";
 import { linkDisagrees, packUnits } from "@/lib/life/pack";
 import { lifeMinutes, loadLife } from "@/lib/life/load";
@@ -13,7 +12,6 @@ import { recipe, RECIPES } from "@/lib/life/recipes";
 import {
   amount,
   AISLES,
-  buildList,
   listTotal,
   money,
   packLabel,
@@ -22,7 +20,8 @@ import {
   spareUntil,
   type ListLine,
 } from "@/lib/life/shopping";
-import { cookedIds, kitchenFor, remainingNeeds, tripLists, weekView, type WeekView } from "@/lib/life/state";
+import { cupboardRows } from "@/lib/life/kitchen-read";
+import { cookedIds, deliveryList, tripLists, weekView, type WeekView } from "@/lib/life/state";
 import type { AgendaItem } from "@/lib/life/agenda";
 import { attempt } from "@/lib/portal/data";
 import { loadScheduleWeek, resolveWeek } from "@/lib/portal/schedule";
@@ -91,7 +90,7 @@ export default async function KitchenPage({
         <Shop key={v.start} s={s} v={v} weekLeft={which === "this" ? (money?.view.week.left ?? null) : null} />
       )}
       {current === "fridge" && <Fridge s={s} v={v} />}
-      {current === "cupboard" && <Cupboard s={s} soon={soon.map((x) => x.item)} past={past.map((x) => x.item)} />}
+      {current === "cupboard" && <Cupboard s={s} />}
     </div>
   );
 }
@@ -113,12 +112,7 @@ function Shop({ s, v, weekLeft }: { s: S; v: WeekView; weekLeft: number | null }
     );
   if (plan.mode === "fresh") return <FreshShops s={s} v={v} weekLeft={weekLeft} />;
   const delivered = plan.shop?.deliveredOn ?? null;
-  const deliveryDay =
-    delivered ??
-    (s.profile.shopping.deliveryWeekday !== null
-      ? nextWeekday(s.today, s.profile.shopping.deliveryWeekday, plan.start)
-      : s.today);
-  const lines = buildList(remainingNeeds(s, v), kitchenFor(s, v), s.products, s.profile.food, deliveryDay);
+  const { day: deliveryDay, lines } = deliveryList(s, v)!;
   const total = listTotal(lines);
   return (
     <ShopView
@@ -300,16 +294,6 @@ function packCheck(l: ListLine): string | null {
   return linked ? packLabel(linked.qty, linked.unit) : null;
 }
 
-/** The next given weekday on or after today, but not after the plan starts. */
-function nextWeekday(today: string, weekday: number, start: string): string {
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(today, i);
-    const w = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7;
-    if (w === weekday) return d <= addDays(start, 6) ? d : today;
-  }
-  return today;
-}
-
 /**
  * What is left to cook, by session, at the time the Schedule gives it: the same
  * time, and the same clash, as on the Schedule and in Google Calendar.
@@ -402,31 +386,7 @@ async function Fridge({ s, v }: { s: S; v: WeekView }) {
   );
 }
 
-function Cupboard({ s, soon, past }: { s: S; soon: string[]; past: string[] }) {
-  const rows = [...INGREDIENTS.values()]
-    .map((i) => {
-      const st = s.stock.find((x) => x.item === i.key);
-      return {
-        item: i.key,
-        name: i.name,
-        aisle: i.aisle,
-        unit: i.unit,
-        staple: Boolean(i.staple),
-        qty: st?.qty ?? 0,
-        amount: st && st.qty > 0 ? amount(i, st.qty) : null,
-        status: st?.status ?? null,
-        goodUntil: st?.goodUntil ? dayLabel(st.goodUntil, s.today) : null,
-        soon: soon.includes(i.key),
-        past: past.includes(i.key),
-        known: Boolean(st),
-      };
-    })
-    .sort(
-      (a, b) =>
-        Number(b.past) - Number(a.past) ||
-        Number(b.soon) - Number(a.soon) ||
-        AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) ||
-        a.name.localeCompare(b.name),
-    );
+function Cupboard({ s }: { s: S }) {
+  const rows = cupboardRows(s).map((r) => ({ ...r, goodUntil: r.goodUntil ? dayLabel(r.goodUntil, s.today) : null }));
   return <CupboardView rows={rows} />;
 }

@@ -6,6 +6,7 @@ import { plan } from "./gym/duration";
 import { demoFor } from "./gym/media";
 import { nextWorkout, target } from "./gym/progress";
 import { asLeftover, FSA_ADVICE, ruleEatBy } from "./leftovers";
+import { kitchenRead } from "./kitchen-read";
 import { lifeToday, loadLife } from "./load";
 import type { Slot } from "./nutrition";
 import { isOtherSize } from "./other-meal";
@@ -184,6 +185,29 @@ export const LIFE_TOOLS: Tool[] = [
           kitchen: `${base}/life/kitchen?tab=fridge`,
         },
       });
+    },
+  },
+  {
+    name: "get_kitchen",
+    title: "Shopping list, food to use up and the cupboard",
+    description:
+      "What to buy and what to use up, as the Kitchen page shows it. shop: a batch week's one delivery, or a fresh week's shops still to do (each with its day, time and shop_id), each with the items to buy by aisle in shop order (name, amount needed, packs, price) and its total; with no plan for the week, a message to plan it on Meals first. use_soon and past_date: food close to or past its date. cooked_food: portions left in the fridge and freezer. cupboard.in_stock: everything but staples with some left, with its amount, good-until date and still_to_use, how much the cooks and meals still to come use this meal week and next (null: none; 'not planned': that week has no plan yet); spare: true when nothing still to come uses it, so it needs a plan. cupboard.staples: staples marked in, low or out. Reads only; to tick a shop off, send the owner to page.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        week: {
+          type: "string",
+          enum: ["this", "next"],
+          description: "Which meal week's shopping. Leave out for this one.",
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(args, { base }) {
+      const loaded = await loadLife();
+      if (loaded.error !== undefined) return err(loaded.error);
+      return ok(kitchenRead(loaded.state, args.week === "next" ? "next" : "this", base));
     },
   },
   {
@@ -664,4 +688,4 @@ export const LIFE_TOOLS: Tool[] = [
 ];
 
 export const LIFE_INSTRUCTIONS =
-  "Meals, cooking, the gym and weight are the Life space: call get_life_day first, then log with log_weight, log_meal and log_gym_set. When the owner says they are done at the gym, call finish_gym_session after the last set, or tomorrow offers the same workout again. When they say they cooked a planned meal, call log_cook with its cook_id from get_life_day, so the fridge and the cupboard stay right. When a cook or a shop won't happen when planned, move it within its meal week with move_cook or move_shop; when the owner has food in already and a cook isn't needed, skip_cook takes it off, and a shop left with nothing to buy drops off. A meal cooked fresh goes back to the batch plan with back_to_batch_plan. When the owner says food in the fridge is still fine past its eat_by, say the Food Standards Agency's advice once, then set_still_fine records it. Life never goes on tasks: personal to-dos and deadlines are the Life to-dos (add_life_todo, list_life_todos). The owner's food rules (allergies with their nuance) live in the portal; only suggest food from its recipes, and say if something might not suit them.";
+  "Meals, cooking, the gym and weight are the Life space: call get_life_day first, then log with log_weight, log_meal and log_gym_set. When the owner says they are done at the gym, call finish_gym_session after the last set, or tomorrow offers the same workout again. When they say they cooked a planned meal, call log_cook with its cook_id from get_life_day, so the fridge and the cupboard stay right. When a cook or a shop won't happen when planned, move it within its meal week with move_cook or move_shop; when the owner has food in already and a cook isn't needed, skip_cook takes it off, and a shop left with nothing to buy drops off. A meal cooked fresh goes back to the batch plan with back_to_batch_plan. For shopping, what to eat up, or what is left in the kitchen to plan around, call get_kitchen. When the owner says food in the fridge is still fine past its eat_by, say the Food Standards Agency's advice once, then set_still_fine records it. Life never goes on tasks: personal to-dos and deadlines are the Life to-dos (add_life_todo, list_life_todos). The owner's food rules (allergies with their nuance) live in the portal; only suggest food from its recipes, and say if something might not suit them.";
