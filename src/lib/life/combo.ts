@@ -28,9 +28,11 @@ import { mainProtein, recipe, type Recipe } from "./recipes.ts";
 import {
   buildList,
   goodStock,
+  isFrozen,
   linesFor,
   money,
   packInItemUnit,
+  packsOf,
   splitTrips,
   weekNeeds,
   type Product,
@@ -53,6 +55,8 @@ export type ComboItem = {
   staple?: "in" | "out";
   /** Left over, it goes off before another week can use it. */
   perishable: boolean;
+  /** Of `have`, what is in the freezer: used last, and kept when left over, so never waste. */
+  frozen?: number;
 };
 
 /** A dish that could fill one place in the week, and what it would use there. */
@@ -127,7 +131,7 @@ class Basket {
       const left = it.have + packs * it.perPack - q;
       pence = packs * it.pence;
       buy = packs > 0 ? 1 : 0;
-      if (it.perishable && left > 1e-9) waste = (left / it.perPack) * it.pence;
+      waste = wasteOf(it, left);
     }
     this.pc[i] = pence;
     this.wc[i] = waste;
@@ -177,9 +181,15 @@ export function itemCost(it: ComboItem, q: number): { pence: number; waste: numb
   const left = it.have + packs * it.perPack - q;
   return {
     pence: packs * it.pence,
-    waste: it.perishable && left > 1e-9 ? (left / it.perPack) * it.pence : 0,
+    waste: wasteOf(it, left),
     buy: packs > 0,
   };
+}
+
+/** What a leftover is worth when it goes off: the freezer's part is used last and keeps, so it never is. */
+function wasteOf(it: ComboItem, left: number): number {
+  const off = left - (it.frozen ?? 0);
+  return it.perishable && off > 1e-9 ? (off / it.perPack) * it.pence : 0;
 }
 const NOTHING = { pence: 0, waste: 0, buy: false };
 
@@ -410,6 +420,9 @@ function comboItem(key: string, k: Kitchen): ComboItem | null {
     have: ing.staple ? 0 : Math.max(0, row?.qty ?? 0),
     ...(ing.staple ? { staple: row?.status === "have" ? ("in" as const) : ("out" as const) } : {}),
     perishable: !ing.staple && ing.storage === "fridge" && (ing.keeps ?? Infinity) < LONG_LIFE_DAYS,
+    frozen: packsOf(row)
+      .filter((p) => isFrozen(key, p))
+      .reduce((t, p) => t + p.qty, 0),
   };
 }
 
@@ -464,8 +477,7 @@ function costOfPlaced(plan: WeekPlan, placed: Placement[], k: Kitchen): WeekCost
   for (const key of new Set([...need.keys(), ...k.stock.filter((x) => x.qty > 0).map((x) => x.item)])) {
     const it = comboItem(key, k);
     if (!it?.perishable) continue;
-    const left = it.have + (bought.get(key) ?? 0) - (need.get(key) ?? 0);
-    if (left > 1e-9) waste += (left / it.perPack) * it.pence;
+    waste += wasteOf(it, it.have + (bought.get(key) ?? 0) - (need.get(key) ?? 0));
   }
   let kcal = 0;
   for (const p of placed) {

@@ -14,6 +14,7 @@ import {
   confirmTrip,
   cookExtra,
   cookPlanned,
+  freezePack,
   markOrdered,
   markStaple,
   moveCookSession,
@@ -1183,6 +1184,10 @@ export function CupboardView({
     thenUntil: string | null;
     /** How much is past its date, when some of it is still good too. */
     pastAmount: string | null;
+    /** How much of it is in the freezer, when some is. */
+    frozenAmount: string | null;
+    /** Its last good day is today and no cook uses the rest: "Freeze the 300 g of pork mince today". */
+    freeze: { qty: number; goodUntil: string; text: string } | null;
     soon: boolean;
     /** Past its date: no list, plan or cost counts it any more. */
     past: boolean;
@@ -1246,8 +1251,11 @@ export function CupboardView({
                       : ""}
                   {r.soon ? " · use soon" : ""}
                   {r.pastAmount ? ` · ${r.pastAmount} past its date: no longer counted` : ""}
+                  {r.frozenAmount ? ` · ${r.frozenAmount} frozen` : ""}
                 </p>
+                {r.freeze && <p className="text-xs text-sky-300">{r.freeze.text}</p>}
               </div>
+              {r.freeze && <FreezeButton item={r.item} name={r.name} freeze={r.freeze} />}
               {r.staple ? (
                 <StapleToggle item={r.item} status={r.status} />
               ) : (
@@ -1267,6 +1275,44 @@ export function CupboardView({
         {edit && <StockForm row={edit} onDone={() => setEdit(null)} />}
       </Sheet>
     </div>
+  );
+}
+
+/**
+ * "Freeze it": the rest of a pack on its last good day goes in the freezer, where
+ * later cooks find it for free, with a defrost reminder the evening before.
+ */
+function FreezeButton({
+  item,
+  name,
+  freeze,
+}: {
+  item: string;
+  name: string;
+  freeze: { qty: number; goodUntil: string };
+}) {
+  const { pending, run } = useAction();
+  const { qty, goodUntil } = freeze;
+  const undo = () => void run(() => freezePack(item, goodUntil, qty, true));
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      aria-busy={pending}
+      aria-label={`Freeze the ${name.toLowerCase()}`}
+      onClick={() =>
+        void run(() => freezePack(item, goodUntil, qty)).then(
+          (ok) =>
+            ok &&
+            toast("In the freezer. A cook that uses it gets a defrost reminder.", {
+              action: { label: "Undo", onClick: undo },
+            }),
+        )
+      }
+      className="min-h-9 shrink-0 rounded-lg bg-sky-400/15 px-3 text-xs font-semibold text-sky-300 ring-1 ring-sky-400/30"
+    >
+      Freeze it
+    </button>
   );
 }
 

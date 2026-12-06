@@ -58,6 +58,8 @@ export type DayItem = {
   tripId?: string;
   /** The weigh-in: the latest weight before today, so Today's form starts from it. */
   lastKg?: number;
+  /** A pack to freeze today: its tick moves it into the freezer. */
+  freeze?: RoutineItem["freeze"];
 };
 
 /** A session the owner logged, placed in the portal's time zone. */
@@ -515,6 +517,7 @@ function fromRoutine(r: RoutineItem): DayItem {
     slot: kind === "meal" && r.placement?.recipe ? r.slot : undefined,
     cookIds: kind === "cook" && r.cookId && !r.done ? [r.cookId] : undefined,
     tripId: kind === "shop" && r.key.startsWith("shop-") ? r.key.slice("shop-".length) : undefined,
+    ...(r.freeze ? { freeze: r.freeze } : {}),
   };
 }
 

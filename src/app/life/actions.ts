@@ -139,6 +139,11 @@ export async function setStock(
   return ops.setStock(changes, mode);
 }
 
+export async function freezePack(item: string, goodUntil: string, qty: number, undo = false) {
+  await requireOwner();
+  return ops.freezePack(item, goodUntil, qty, undo === true);
+}
+
 export async function markStaple(item: string, status: "have" | "low" | "out") {
   await requireOwner();
   return ops.markStaple(item, status);

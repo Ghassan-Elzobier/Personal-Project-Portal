@@ -20,6 +20,7 @@ import {
   assign,
   fillGaps,
   firstShopFirst,
+  frozenOnArrivalText,
   cookScale,
   isToCome,
   mealWeekStart,
@@ -36,8 +37,13 @@ import {
 import { recipe, type Recipe } from "./recipes.ts";
 import { INGREDIENTS } from "./ingredients.ts";
 import {
+  amount,
   beforeShop,
   buildList,
+  freezeDue,
+  freezeText,
+  fromFreezer,
+  goodStock,
   carryMissing,
   kitchenAfter,
   linesFor,
@@ -51,6 +57,7 @@ import {
   usesOf,
   weekNeeds,
   withPacks,
+  type FreezeDue,
   type ListLine,
   type Need,
   type Product,
@@ -223,7 +230,7 @@ export function buildState(raw: LifeRaw, today: string): LifeState {
   const eaten = eatenShare(raw.meals, today);
   const adjustment =
     setUp && kg !== null ? adjust(raw.weights, today, kg, profile.goal, eaten, profile.goal.startedOn) : null;
-  return {
+  return withKitchenReminders({
     ...raw,
     plans,
     today,
@@ -246,7 +253,72 @@ export function buildState(raw: LifeRaw, today: string): LifeState {
       reminders: nextPlan ? reminders(nextPlan, nextPlacements) : [],
     },
     prev: { start: prevStart, plan: prevPlan, placements: place(prevPlan) },
+  });
+}
+
+/**
+ * The kitchen's own reminders added to the weeks': today, each pack of food that
+ * freezes raw with some left on its last good day and no cook or meal for it by then
+ * ("Freeze the 300 g of pork mince today", a tick that moves it into the freezer);
+ * and the evening before each cook or meal that takes food out of the freezer, a
+ * defrost, so it thaws in the fridge and is used within a day (FSA). A defrost for
+ * food a shop froze on arrival gives way to this one, which knows how much.
+ */
+function withKitchenReminders(s: LifeState): LifeState {
+  const stock = goodStock(s.stock, s.today);
+  const needs = needsOf(usesOf(needsAhead(s)));
+  const extra: Reminder[] = freezeDue(stock, needs, s.today).map((f) => ({
+    date: s.today,
+    time: FREEZE_AT,
+    kind: "freeze",
+    item: f.item,
+    text: `${freezeText(f)}.`,
+    freeze: f,
+  }));
+  for (const f of fromFreezer(stock, needs)) {
+    const ing = INGREDIENTS.get(f.item);
+    const date = addDays(f.date, -1);
+    if (!ing || date < s.today) continue;
+    extra.push({
+      date,
+      time: 21 * 60,
+      kind: "defrost",
+      item: f.item,
+      text: `Move the ${amount(ing, f.qty)}${ing.unit === "each" ? "" : " of"} ${ing.name.toLowerCase()} from the freezer to the fridge tonight, for tomorrow's ${f.uses.join(" and ")}.`,
+    });
+  }
+  if (!extra.length) return s;
+  // A shop's frozen-on-arrival defrost for the same food that evening says less: this one replaces it.
+  const said = new Set(
+    extra.filter((r) => r.kind === "defrost").map((r) => `${r.date}:${frozenOnArrivalText(r.item!)}`),
+  );
+  const merge = (rs: Reminder[], mine: Reminder[]) =>
+    [...rs.filter((r) => !(r.kind === "defrost" && said.has(`${r.date}:${r.text}`))), ...mine].sort(
+      (a, b) => a.date.localeCompare(b.date) || a.time - b.time,
+    );
+  const next = s.next.start;
+  return {
+    ...s,
+    reminders: merge(
+      s.reminders,
+      extra.filter((r) => r.date < next),
+    ),
+    next: {
+      ...s.next,
+      reminders: merge(
+        s.next.reminders,
+        extra.filter((r) => r.date >= next),
+      ),
+    },
   };
+}
+
+/** When Today asks to freeze a pack on its last good day: after dinner, before the defrosts. */
+const FREEZE_AT = 20 * 60;
+
+/** The packs to freeze today, as the Kitchen's Cupboard offers them. */
+export function freezeToday(s: LifeState): FreezeDue[] {
+  return s.reminders.flatMap((r) => (r.date === s.today && r.freeze ? [r.freeze] : []));
 }
 
 /** This meal week, or the next one. */
@@ -383,6 +455,8 @@ export type RoutineItem = {
   macros?: { kcal: number; protein: number } | null;
   workout?: string;
   cookId?: string;
+  /** A pack to freeze today: its tick moves it into the freezer (`freezeDue`). */
+  freeze?: Reminder["freeze"];
 };
 
 /**
@@ -490,7 +564,8 @@ export function routineFor(s: LifeState, date: string): RoutineItem[] {
       title: r.kind === "defrost" ? "Defrost" : "Freeze",
       detail: r.text,
       done: false,
-      href: "/life/kitchen?tab=fridge",
+      href: r.item ? "/life/kitchen?tab=cupboard" : "/life/kitchen?tab=fridge",
+      ...(r.freeze ? { freeze: r.freeze } : {}),
     });
   }
   return items.sort((a, b) => a.time - b.time || order(a.kind) - order(b.kind));

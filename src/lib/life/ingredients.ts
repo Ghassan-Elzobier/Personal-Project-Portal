@@ -49,6 +49,13 @@ export type Ingredient = {
   /** Days a fresh pack keeps once home, for "use soon" warnings. */
   keeps?: number;
   /**
+   * Whether it freezes raw, as its usual label allows: every food with a `keeps` says.
+   * What is left of a pack that freezes goes in the freezer on its last good day (the
+   * FSA allows up to midnight on the use-by) and a later cook uses it; food whose label
+   * says not to freeze it (double cream, soft cheese, yoghurt) is never asked to.
+   */
+  freezes?: boolean;
+  /**
    * Kept in the cupboard and bought by have / low / out. A shop counts roughly how
    * much came in, and cooking counts it down (staples-count.ts).
    */
@@ -86,6 +93,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 1000, unit: "g", pence: 695 },
     storage: "fridge",
     keeps: 3,
+    freezes: true,
     search: "british chicken thigh fillets 1kg",
   },
   {
@@ -99,6 +107,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 650, unit: "g", pence: 525 },
     storage: "fridge",
     keeps: 3,
+    freezes: true,
     search: "british chicken breast fillets",
   },
   {
@@ -112,6 +121,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 1600, unit: "g", pence: 475 },
     storage: "fridge",
     keeps: 3,
+    freezes: true,
     search: "british whole chicken",
   },
   {
@@ -125,6 +135,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 500, unit: "g", pence: 425 },
     storage: "fridge",
     keeps: 2,
+    freezes: true,
     search: "beef mince 5% fat 500g",
   },
   {
@@ -138,6 +149,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 500, unit: "g", pence: 325 },
     storage: "fridge",
     keeps: 2,
+    freezes: true,
     search: "beef mince 15% fat 500g",
   },
   {
@@ -151,6 +163,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 400, unit: "g", pence: 450 },
     storage: "fridge",
     keeps: 2,
+    freezes: true,
     search: "beef stir fry strips",
   },
   {
@@ -164,6 +177,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 450, unit: "g", pence: 700 },
     storage: "fridge",
     keeps: 3,
+    freezes: true,
     search: "rump steak",
   },
   {
@@ -177,6 +191,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 500, unit: "g", pence: 525 },
     storage: "fridge",
     keeps: 2,
+    freezes: true,
     search: "lamb mince 500g",
   },
   {
@@ -190,6 +205,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 600, unit: "g", pence: 400 },
     storage: "fridge",
     keeps: 3,
+    freezes: true,
     search: "pork shoulder steaks",
   },
   {
@@ -203,6 +219,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 500, unit: "g", pence: 300 },
     storage: "fridge",
     keeps: 2,
+    freezes: true,
     search: "pork mince 500g",
   },
   {
@@ -218,6 +235,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 6, unit: "each", pence: 275 },
     storage: "fridge",
     keeps: 4,
+    freezes: true,
     search: "pork sausages 6 pack",
     contains: ["gluten"],
     watch: ["soy", "pea", "bean", "sulphite"],
@@ -233,6 +251,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 225, unit: "g", pence: 250 },
     storage: "fridge",
     keeps: 14,
+    freezes: true,
     search: "cooking chorizo",
     traits: ["spicy"],
     watch: ["soy"],
@@ -248,6 +267,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 300, unit: "g", pence: 250 },
     storage: "fridge",
     keeps: 7,
+    freezes: true,
     search: "smoked back bacon rashers",
   },
   {
@@ -261,6 +281,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 200, unit: "g", pence: 200 },
     storage: "fridge",
     keeps: 3,
+    freezes: true,
     search: "cooked ham slices",
     watch: ["soy"],
   },
@@ -275,6 +296,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 240, unit: "g", pence: 450 },
     storage: "fridge",
     keeps: 2,
+    freezes: true,
     search: "salmon fillets skin on 2 pack",
     contains: ["fish"],
   },
@@ -290,6 +312,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 2272, unit: "ml", pence: 165 },
     storage: "fridge",
     keeps: 7,
+    freezes: true,
     search: "british whole milk 4 pints",
     contains: ["milk"],
   },
@@ -303,6 +326,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 1000, unit: "g", pence: 220 },
     storage: "fridge",
     keeps: 10,
+    freezes: false,
     search: "greek style natural yogurt 1kg",
     contains: ["milk"],
     watch: ["legume-gum"],
@@ -317,6 +341,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 300, unit: "ml", pence: 150 },
     storage: "fridge",
     keeps: 5,
+    freezes: false,
     search: "double cream 300ml",
     contains: ["milk"],
   },
@@ -330,6 +355,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 180, unit: "g", pence: 130 },
     storage: "fridge",
     keeps: 7,
+    freezes: false,
     search: "full fat soft cheese",
     contains: ["milk"],
     watch: ["legume-gum"],
@@ -344,6 +370,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 400, unit: "g", pence: 350 },
     storage: "fridge",
     keeps: 21,
+    freezes: true,
     search: "mature cheddar 400g",
     contains: ["milk"],
   },
@@ -357,6 +384,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 125, unit: "g", pence: 85 },
     storage: "fridge",
     keeps: 5,
+    freezes: false,
     search: "mozzarella 125g",
     contains: ["milk"],
   },
@@ -370,6 +398,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 200, unit: "g", pence: 350 },
     storage: "fridge",
     keeps: 28,
+    freezes: true,
     search: "grana padano 200g",
     contains: ["milk"],
   },
@@ -383,6 +412,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 250, unit: "g", pence: 210 },
     storage: "fridge",
     keeps: 30,
+    freezes: true,
     search: "salted butter 250g",
     contains: ["milk"],
   },
@@ -397,6 +427,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 6, unit: "each", pence: 160 },
     storage: "fridge",
     keeps: 21,
+    freezes: false,
     search: "free range eggs medium 6",
     contains: ["egg"],
   },
@@ -414,6 +445,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 5, unit: "each", pence: 125 },
     storage: "cupboard",
     keeps: 5,
+    freezes: true,
     search: "plain bagels 5 pack",
     contains: ["gluten"],
     watch: ["soy", "sesame", "egg:baked"],
@@ -430,6 +462,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 8, unit: "each", pence: 120 },
     storage: "cupboard",
     keeps: 10,
+    freezes: true,
     search: "plain tortilla wraps 8",
     contains: ["gluten"],
     watch: ["soy"],
@@ -446,6 +479,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 6, unit: "each", pence: 75 },
     storage: "cupboard",
     keeps: 5,
+    freezes: true,
     search: "white pitta bread 6",
     contains: ["gluten"],
     watch: ["soy", "sesame"],
@@ -462,6 +496,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 2, unit: "each", pence: 110 },
     storage: "cupboard",
     keeps: 5,
+    freezes: true,
     search: "plain naan breads",
     contains: ["gluten", "milk"],
     watch: ["soy", "egg:baked", "sesame"],
@@ -478,6 +513,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 4, unit: "each", pence: 130 },
     storage: "cupboard",
     keeps: 5,
+    freezes: true,
     search: "brioche burger buns",
     contains: ["gluten"],
     watch: ["soy", "egg:baked", "sesame", "milk"],
@@ -493,6 +529,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 800, unit: "g", pence: 120 },
     storage: "cupboard",
     keeps: 5,
+    freezes: true,
     search: "white bread 800g",
     contains: ["gluten"],
     watch: ["soy"],
@@ -575,6 +612,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 500, unit: "g", pence: 120 },
     storage: "fridge",
     keeps: 14,
+    freezes: true,
     search: "potato gnocchi 500g",
     contains: ["gluten"],
     watch: ["egg:pasta", "soy"],
@@ -658,6 +696,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 2500, unit: "g", pence: 160 },
     storage: "cupboard",
     keeps: 14,
+    freezes: false,
     search: "white potatoes 2.5kg",
   },
   {
@@ -670,6 +709,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 1000, unit: "g", pence: 110 },
     storage: "cupboard",
     keeps: 10,
+    freezes: false,
     search: "baby potatoes 1kg",
   },
   {
@@ -682,6 +722,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 1000, unit: "g", pence: 130 },
     storage: "cupboard",
     keeps: 14,
+    freezes: false,
     search: "sweet potatoes 1kg",
   },
 
@@ -697,6 +738,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 6, unit: "each", pence: 90 },
     storage: "cupboard",
     keeps: 21,
+    freezes: false,
     search: "brown onions",
   },
   {
@@ -710,6 +752,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 3, unit: "each", pence: 75 },
     storage: "cupboard",
     keeps: 21,
+    freezes: false,
     search: "red onions",
   },
   {
@@ -723,6 +766,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 40, unit: "each", pence: 90 },
     storage: "cupboard",
     keeps: 28,
+    freezes: false,
     search: "garlic 4 pack",
   },
   {
@@ -735,6 +779,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 100, unit: "g", pence: 60 },
     storage: "fridge",
     keeps: 21,
+    freezes: true,
     search: "root ginger",
   },
   {
@@ -747,6 +792,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 1000, unit: "g", pence: 55 },
     storage: "fridge",
     keeps: 14,
+    freezes: true,
     search: "carrots 1kg",
   },
   {
@@ -759,6 +805,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 400, unit: "g", pence: 80 },
     storage: "fridge",
     keeps: 10,
+    freezes: true,
     search: "celery",
     contains: ["celery"],
   },
@@ -773,6 +820,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 3, unit: "each", pence: 150 },
     storage: "fridge",
     keeps: 7,
+    freezes: true,
     search: "mixed peppers 3 pack",
   },
   {
@@ -818,6 +866,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 250, unit: "g", pence: 95 },
     storage: "fridge",
     keeps: 7,
+    freezes: false,
     search: "cherry tomatoes 250g",
   },
   {
@@ -841,6 +890,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 240, unit: "g", pence: 140 },
     storage: "fridge",
     keeps: 4,
+    freezes: false,
     search: "baby spinach 240g",
   },
   {
@@ -853,6 +903,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 350, unit: "g", pence: 75 },
     storage: "fridge",
     keeps: 5,
+    freezes: true,
     search: "broccoli",
   },
   {
@@ -866,6 +917,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 3, unit: "each", pence: 120 },
     storage: "fridge",
     keeps: 7,
+    freezes: false,
     search: "courgettes",
   },
   {
@@ -879,6 +931,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 1, unit: "each", pence: 75 },
     storage: "fridge",
     keeps: 7,
+    freezes: false,
     search: "cucumber",
   },
   {
@@ -891,6 +944,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 500, unit: "g", pence: 110 },
     storage: "fridge",
     keeps: 10,
+    freezes: true,
     search: "leeks",
   },
   {
@@ -903,6 +957,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 100, unit: "g", pence: 60 },
     storage: "fridge",
     keeps: 7,
+    freezes: true,
     search: "spring onions",
   },
   {
@@ -927,6 +982,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 4, unit: "each", pence: 65 },
     storage: "fridge",
     keeps: 10,
+    freezes: true,
     search: "red chillies",
     traits: ["spicy"],
   },
@@ -941,6 +997,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 4, unit: "each", pence: 100 },
     storage: "fridge",
     keeps: 21,
+    freezes: false,
     search: "lemons 4 pack",
   },
   {
@@ -954,6 +1011,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 4, unit: "each", pence: 100 },
     storage: "fridge",
     keeps: 21,
+    freezes: false,
     search: "limes 4 pack",
   },
   {
@@ -966,6 +1024,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 30, unit: "g", pence: 80 },
     storage: "fridge",
     keeps: 5,
+    freezes: false,
     search: "fresh basil",
   },
   {
@@ -978,6 +1037,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 30, unit: "g", pence: 80 },
     storage: "fridge",
     keeps: 5,
+    freezes: true,
     search: "fresh coriander",
   },
   {
@@ -990,6 +1050,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 30, unit: "g", pence: 80 },
     storage: "fridge",
     keeps: 5,
+    freezes: true,
     search: "fresh flat leaf parsley",
   },
   {
@@ -1361,6 +1422,7 @@ const LIST: Ingredient[] = [
     pack: { qty: 320, unit: "g", pence: 130 },
     storage: "fridge",
     keeps: 14,
+    freezes: true,
     search: "ready rolled puff pastry",
     contains: ["gluten"],
     watch: ["egg:baked", "soy"],

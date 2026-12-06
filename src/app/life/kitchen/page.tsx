@@ -12,6 +12,7 @@ import { recipe, RECIPES } from "@/lib/life/recipes";
 import {
   amount,
   AISLES,
+  freezeText,
   listTotal,
   money,
   packLabel,
@@ -21,7 +22,7 @@ import {
   type ListLine,
 } from "@/lib/life/shopping";
 import { cupboardRows } from "@/lib/life/kitchen-read";
-import { cookedIds, deliveryList, tripLists, weekView, type WeekView } from "@/lib/life/state";
+import { cookedIds, deliveryList, freezeToday, tripLists, weekView, type WeekView } from "@/lib/life/state";
 import type { AgendaItem } from "@/lib/life/agenda";
 import { attempt } from "@/lib/portal/data";
 import { loadScheduleWeek, resolveWeek } from "@/lib/portal/schedule";
@@ -387,8 +388,13 @@ async function Fridge({ s, v }: { s: S; v: WeekView }) {
 }
 
 function Cupboard({ s }: { s: S }) {
+  const freezing = freezeToday(s);
   const rows = cupboardRows(s).map((r) => ({
     ...r,
+    freeze: (() => {
+      const f = freezing.find((x) => x.item === r.item);
+      return f ? { qty: f.qty, goodUntil: f.goodUntil, text: `${freezeText(f)}.` } : null;
+    })(),
     goodUntil: r.goodUntil ? dayLabel(r.goodUntil, s.today) : null,
     thenUntil: r.thenUntil ? dayLabel(r.thenUntil, s.today) : null,
   }));

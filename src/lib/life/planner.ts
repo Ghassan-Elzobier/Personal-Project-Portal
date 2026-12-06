@@ -705,7 +705,21 @@ function breakfastPortions(plan: WeekPlan, c: Cook, r: Recipe): number {
   return r.keeps.freezes ? Math.max(1, left) : Math.max(1, Math.min(left, r.keeps.fridgeDays));
 }
 
-export type Reminder = { date: string; time: number; text: string; kind: "defrost" | "freeze" | "cook" | "shop" };
+/** The defrost reminder for food a shop froze on arrival. */
+export function frozenOnArrivalText(item: string): string {
+  return `Move the ${(INGREDIENTS.get(item)?.name ?? item).toLowerCase()} from the freezer to the fridge tonight, for tomorrow.`;
+}
+
+export type Reminder = {
+  date: string;
+  time: number;
+  text: string;
+  kind: "defrost" | "freeze" | "cook" | "shop";
+  /** The ingredient a defrost or freeze is for, when it is food from the kitchen rather than a cooked batch. */
+  item?: string;
+  /** A pack to freeze today: what its tick moves into the freezer (`freezeDue`). */
+  freeze?: { item: string; qty: number; goodUntil: string };
+};
 
 /** What to do and when: freeze portions after cooking, defrost the night before. */
 export function reminders(plan: WeekPlan, placements: Placement[]): Reminder[] {
@@ -756,7 +770,7 @@ export function reminders(plan: WeekPlan, placements: Placement[]): Reminder[] {
       date: addDays(f.for, -1),
       time: 21 * 60,
       kind: "defrost",
-      text: `Move the ${ing.name.toLowerCase()} from the freezer to the fridge tonight, for tomorrow.`,
+      text: frozenOnArrivalText(f.item),
     });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time);
