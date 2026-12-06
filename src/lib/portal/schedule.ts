@@ -11,6 +11,7 @@ import type { AgendaItem } from "../life/agenda";
 import { loadLife } from "../life/load";
 import { lifeBlocks } from "./life-plan";
 import { readWeek } from "./week-reads";
+import { toPlan } from "./to-plan";
 import { now } from "@/lib/dates/clock";
 
 // One week of schedule: tasks with times (work), extra study sessions, Google
@@ -55,6 +56,8 @@ export type Unscheduled = {
   project: string;
   dueOn: string | null;
   stage: string | null;
+  /** Its only slot ended before this week and has passed: the slot's date. */
+  missedOn?: string;
 };
 
 export type GoogleState = "not-configured" | "not-connected" | { email: string | null } | { error: string };
@@ -166,10 +169,7 @@ export async function loadScheduleWeek(
   const inWeek = (b: Block) => b.date >= week.start && b.date <= week.end;
   const blocks = workBlocks(tasks, tz).filter(inWeek);
 
-  const unscheduled: Unscheduled[] = tasks
-    .filter((t) => !t.completed && !t.dueAt && !t.milestone)
-    .sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"))
-    .map((t) => ({ gid: t.gid, title: t.name, project: projectDef(t.project).title, dueOn: t.dueOn, stage: t.stage }));
+  const unscheduled = toPlan(tasks, { weekStartsAt: week.startsAt, now: now(), timeZone: tz });
 
   let google: GoogleState;
   const hidden = new Set<string>();

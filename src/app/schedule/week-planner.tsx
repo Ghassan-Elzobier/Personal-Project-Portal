@@ -280,7 +280,13 @@ export function WeekPlanner({
                         <p className="text-2xs tracking-wider text-muted uppercase">{t.project}</p>
                         <p className="font-medium">{t.title}</p>
                         <div className="mt-1 flex items-center justify-between text-xs text-muted">
-                          <span>{t.dueOn ? `Due ${shortDate(t.dueOn)}` : "No date"}</span>
+                          <span>
+                            {t.missedOn
+                              ? `Missed ${shortDate(t.missedOn)}`
+                              : t.dueOn
+                                ? `Due ${shortDate(t.dueOn)}`
+                                : "No date"}
+                          </span>
                           <button
                             className="cursor-pointer text-aqua hover:text-white"
                             onClick={() =>
