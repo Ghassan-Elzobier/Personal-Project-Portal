@@ -60,7 +60,7 @@ import { roundAgain, weekCost, withoutRound, type Kitchen } from "./combo";
 import { varietyFor } from "./variety";
 import type { Tag } from "./allergens";
 import { syncLifeMirror, syncLifeMirrorQuietly } from "./calendar-sync";
-import { addDays } from "../dates/week";
+import { addDays, isDay, weekdayIndex } from "../dates/week";
 import { fineUntilProblem } from "./leftovers";
 
 // Every change Life makes, shared by the pages' actions and the Claude connector.
@@ -141,6 +141,20 @@ export function logWeight(day: string, kg: number | null): Promise<Result> {
     const s = await state();
     if (kg !== null && !s.profile.goal.startedOn)
       await store.saveProfile({ ...s.profile, goal: { ...s.profile.goal, startedOn: day } });
+    return {};
+  });
+}
+
+/**
+ * Takes a lighter week starting on the Monday of `day`'s week, or (null) takes it
+ * back. Reads the profile fresh, so nothing else in it changes.
+ */
+export function setLighterWeek(day: string | null): Promise<Result> {
+  return run(async () => {
+    if (day !== null && !isDay(day)) fail(`No such day '${day}'.`);
+    const s = await state();
+    const monday = day === null ? null : addDays(day, -weekdayIndex(day));
+    await store.saveProfile({ ...s.profile, gym: { ...s.profile.gym, lighterWeek: monday } });
     return {};
   });
 }

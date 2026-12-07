@@ -232,3 +232,8 @@ export async function syncLifeCalendar() {
   await requireOwner();
   return ops.syncLifeCalendar();
 }
+
+export async function setLighterWeek(day: string | null) {
+  await requireOwner();
+  return ops.setLighterWeek(typeof day === "string" ? day : null);
+}

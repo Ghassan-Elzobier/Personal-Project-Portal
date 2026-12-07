@@ -4,7 +4,8 @@ import { err, ok, type Json, type Tool } from "../mcp/tool";
 import { resolve, workout } from "./gym/program";
 import { plan } from "./gym/duration";
 import { demoFor } from "./gym/media";
-import { nextWorkout, target } from "./gym/progress";
+import { nextWorkout } from "./gym/progress";
+import { planTarget } from "./gym/deload";
 import { asLeftover, FSA_ADVICE, ruleEatBy } from "./leftovers";
 import { kitchenRead } from "./kitchen-read";
 import { lifeToday, loadLife } from "./load";
@@ -133,7 +134,13 @@ export const LIFE_TOOLS: Tool[] = [
                 exercises: w.blocks.flatMap((b, i) =>
                   b.items.map((p) => {
                     const ex = resolve(p.exercise, s.profile.gym.missing)!;
-                    const t = target({ ...p, exercise: ex.key }, before, isReturning(s, date), date);
+                    const t = planTarget(
+                      { ...p, exercise: ex.key },
+                      before,
+                      isReturning(s, date),
+                      date,
+                      s.profile.gym.lighterWeek,
+                    );
                     return {
                       exercise: ex.key,
                       name: ex.name,

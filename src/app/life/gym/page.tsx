@@ -4,7 +4,8 @@ import { requireOwner } from "@/lib/auth/access";
 import { addDays, weekdayIndex } from "@/lib/dates/week";
 import { BENCH_LIFTS, EXERCISE_MAP, lowestKg, PROGRAM, resolve, workout } from "@/lib/life/gym/program";
 import { estimate, plan } from "@/lib/life/gym/duration";
-import { consistency, e1rm, e1rmSeries, nextWorkout, project, target } from "@/lib/life/gym/progress";
+import { consistency, e1rm, e1rmSeries, nextWorkout, project } from "@/lib/life/gym/progress";
+import { inLighterWeek, lighterWeekDue, planTarget } from "@/lib/life/gym/deload";
 import { demoFor } from "@/lib/life/gym/media";
 import { loadLife } from "@/lib/life/load";
 import { loadToday } from "@/lib/money/load";
@@ -16,6 +17,7 @@ import { dayLabel, LifeHeader, weekdayShort } from "../parts";
 import { LineChart } from "../chart";
 import { type TimedStep } from "../checklist";
 import { SessionLogger, type BlockView } from "./session";
+import { LighterWeek } from "./lighter-week";
 
 export const metadata: Metadata = { title: "Gym" };
 export const dynamic = "force-dynamic";
@@ -41,6 +43,9 @@ export default async function GymPage({ searchParams }: { searchParams: Promise<
   const w = workout(key)!;
   const before = s.sets.filter((x) => x.day < today);
   const returning = isReturning(s, today);
+  const lighterWeek = s.profile.gym.lighterWeek;
+  const lighter = inLighterWeek(today, lighterWeek);
+  const lighterDue = lighterWeekDue(s.sessions, s.sets, today, lighterWeek, s.profile.gym.missing);
   const trainingDay = s.profile.gym.days.includes(weekdayIndex(today));
   // What the gym bill Money found costs a visit, this month.
   const cost = money ? gymCost(money.data, s.sessions, today) : null;
@@ -59,7 +64,7 @@ export default async function GymPage({ searchParams }: { searchParams: Promise<
     minutes: Math.round(length.blocks[i] / 60),
     items: b.items.map((p) => {
       const ex = resolve(p.exercise, s.profile.gym.missing) ?? EXERCISE_MAP.get(p.exercise)!;
-      const t = target({ ...p, exercise: ex.key }, before, returning, today);
+      const t = planTarget({ ...p, exercise: ex.key }, before, returning, today, lighterWeek);
       return {
         key: ex.key,
         name: ex.name,
@@ -170,6 +175,8 @@ export default async function GymPage({ searchParams }: { searchParams: Promise<
           Strength returns fast; tendons and soreness take longer.
         </p>
       )}
+
+      <LighterWeek day={today} reason={lighterDue} active={lighter} />
 
       <SessionLogger
         key={`${today}:${w.key}`}
