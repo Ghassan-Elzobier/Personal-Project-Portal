@@ -11,7 +11,7 @@
 // it. Same inputs, same week. Pure, so it is tested.
 
 import type { FoodRules } from "./allergens.ts";
-import { INGREDIENTS } from "./ingredients.ts";
+import { INGREDIENTS, type Ingredient } from "./ingredients.ts";
 import { portionMacros } from "./nutrition.ts";
 import {
   assign,
@@ -77,6 +77,12 @@ export type ComboItem = {
   freezes?: boolean;
   /** Its opened rest goes off: the list buys one size of it, not a mix. */
   oneSize?: boolean;
+  /**
+   * Uses past its fridge life, counted from a batch week's one delivery, of food that
+   * can't be frozen on arrival: bought with the rest (the item's own entry counts the
+   * packs), it goes off before they come, so all of it is waste.
+   */
+  spoils?: boolean;
 };
 
 /** A dish that could fill one place in the week, and what it would use there. */
@@ -140,7 +146,9 @@ class Basket {
     let pence = 0;
     let waste = 0;
     let buy = 0;
-    if (it.staple) {
+    if (it.spoils) {
+      waste = spoiled(it, q);
+    } else if (it.staple) {
       if (q > 1e-9 && it.staple === "out") {
         pence = it.pence;
         buy = 1;
@@ -192,6 +200,7 @@ class Basket {
 
 /** One ingredient's packs and leftover value at a quantity the week needs. */
 export function itemCost(it: ComboItem, q: number): { pence: number; waste: number; buy: boolean } {
+  if (it.spoils) return { pence: 0, waste: spoiled(it, q), buy: false };
   if (it.staple) return q > 1e-9 && it.staple === "out" ? { pence: it.pence, waste: 0, buy: true } : NOTHING;
   const b = packsFor(it, q - it.have);
   return {
@@ -255,6 +264,9 @@ function wasteOf(it: ComboItem, left: number, price: PackSize = it): number {
   return it.perishable && off > 1e-9 && price.perPack > 0 ? (off / price.perPack) * price.pence : 0;
 }
 const NOTHING = { pence: 0, waste: 0, buy: false };
+
+/** What food that goes off before its use is worth, at the item's own pack price. */
+const spoiled = (it: ComboItem, q: number) => (q > 1e-9 && it.perPack > 0 ? (q / it.perPack) * it.pence : 0);
 
 /** About how many weeks a full search would look at. */
 export function searchSize(p: ComboProblem): number {
@@ -438,6 +450,12 @@ export type Kitchen = {
   kcal: number;
   routine: Routine;
   rules: FoodRules;
+  /**
+   * A batch week's one delivery day, when known. Fresh food used later than it keeps
+   * from then is frozen on arrival for that use when it freezes, and otherwise goes off
+   * before it: that use is costed as waste (#319).
+   */
+  delivery?: string | null;
 };
 
 /** A cook session to fill, and how many mains it makes. */
@@ -460,6 +478,13 @@ export type WeekCost = {
 };
 
 const LONG_LIFE_DAYS = 14;
+
+/**
+ * Fresh food that a batch week's delivery can't keep for a late use: a shop freezes
+ * fridge food that freezes on arrival for it (`buildList`), so only the rest goes off.
+ */
+const goesOffFirst = (ing: Ingredient) =>
+  !ing.staple && ing.keeps !== undefined && !(ing.storage === "fridge" && ing.freezes);
 
 /**
  * What one portion costs at a size (`scale` against the recipe as written): each
@@ -549,7 +574,8 @@ function costOfPlaced(plan: WeekPlan, placed: Placement[], k: Kitchen): WeekCost
             t.date,
           ),
         )
-      : [buildList(needs, k.stock, k.products, k.rules, null)];
+      : [buildList(needs, k.stock, k.products, k.rules, k.delivery ?? null)];
+  const delivery = plan.mode === "fresh" ? null : (k.delivery ?? null);
   // What the list's packs hold and cost, item by item: waste is priced at what was paid.
   const bought = new Map<string, PackSize>();
   // The size bought of food whose opened rest goes off (the list buys it in one size).
@@ -583,6 +609,16 @@ function costOfPlaced(plan: WeekPlan, placed: Placement[], k: Kitchen): WeekCost
     if (!it?.perishable) continue;
     const ing = INGREDIENTS.get(key)!;
     const n = needs.find((x) => x.item === key);
+    if (n && delivery && goesOffFirst(ing)) {
+      // Used past its life from the delivery, and it can't be frozen: it goes off first.
+      const late = fromKitchen(
+        n,
+        k.stock.find((x) => x.item === key),
+      ).left.filter((u) => daysUntil(delivery, u.date) > (ing.keeps ?? Infinity));
+      const b = bought.get(key);
+      const price = b && b.perPack > 0 ? b : it;
+      waste += (late.reduce((t, u) => t + u.qty, 0) / price.perPack) * price.pence;
+    }
     if (n && opensShort(ing)) {
       // Use by use: an opened pack's rest that goes off before the next use, and what is open at the end.
       const left = fromKitchen(
@@ -714,11 +750,29 @@ export function planCombo(input: {
     }
     return i;
   };
+  // In a batch week, a use past its life from the delivery of food that can't be frozen
+  // for it goes off first: its quantity also counts on a spoiled entry of its own.
+  const delivery = fresh ? null : (k.delivery ?? null);
+  const spoiledAt = (key: string, date: string) => {
+    const ing = INGREDIENTS.get(key);
+    if (!delivery || !ing || !goesOffFirst(ing) || daysUntil(delivery, date) <= (ing.keeps ?? Infinity)) return -1;
+    let i = index.get(`${key}#spoils`);
+    if (i === undefined) {
+      const it = comboItem(key, k);
+      if (!it) return -1;
+      i = items.length;
+      items.push({ ...it, have: 0, frozen: 0, spoils: true });
+      index.set(`${key}#spoils`, i);
+    }
+    return i;
+  };
   const base: number[] = [];
   for (const n of baseNeeds)
     for (const u of n.at ?? [{ date: n.firstUse, qty: n.qty, use: "" }]) {
       const i = indexOf(n.item, shopFor(n.item, u.date));
       if (i >= 0) base[i] = (base[i] ?? 0) + u.qty;
+      const j = spoiledAt(n.item, u.date);
+      if (j >= 0) base[j] = (base[j] ?? 0) + u.qty;
     }
   const problem: ComboProblem = {
     items,
@@ -730,6 +784,8 @@ export function planCombo(input: {
         for (const l of linesFor(r.recipe, pl.portions, cookScale(r.recipe, k.kcal))) {
           const i = indexOf(l.item, shopFor(l.item, sessions[pl.session].date));
           if (i >= 0) uses.set(i, (uses.get(i) ?? 0) + l.qty);
+          const j = spoiledAt(l.item, sessions[pl.session].date);
+          if (j >= 0) uses.set(j, (uses.get(j) ?? 0) + l.qty);
         }
         return {
           key: r.recipe.key,

@@ -231,6 +231,12 @@ export type ListLine = {
   checks: Tag[];
   firstUse: string;
   freezeOnArrival: boolean;
+  /**
+   * Part of what is bought, frozen the day it arrives for a later use past its fridge
+   * life, while earlier uses take the rest from the fridge (#319): mince for Sunday's
+   * and Wednesday's cooks from a Saturday delivery. Unset when the whole line freezes.
+   */
+  freezePart?: { qty: number; for: string };
   uses: string[];
 };
 
@@ -586,12 +592,14 @@ export function buildList(
     let chosen: { option: PackOption; packs: number }[];
     // What the kitchen still has after this need, while it is good after its last use.
     let over = 0;
+    let unmet: Use[] = [];
     if (item.staple) {
       have = s?.status === "have" ? n.qty : 0;
       chosen = s?.status === "have" ? [] : choosePacks(item, options, 1);
     } else {
       let left: Use[];
       ({ have, over, left } = fromKitchen(n, s));
+      unmet = left;
       const short = n.qty - have;
       // A use past the opened life of the pack before it opens a pack of its own.
       chosen =
@@ -614,6 +622,17 @@ export function buildList(
     const bought = item.staple ? 0 : chosen.reduce((t, b) => t + b.packs * b.option.perPack, 0);
     const keepsDays = item.keeps ?? Infinity;
     const labelled = chosen.length ? chosen.map((b) => b.option.product) : [main.product];
+    const freezeOnArrival = Boolean(
+      packs > 0 &&
+      deliveredOn &&
+      item.storage === "fridge" &&
+      item.freezes &&
+      dayGap(deliveredOn, n.firstUse) > keepsDays,
+    );
+    const freezePart =
+      packs > 0 && deliveredOn && item.storage === "fridge" && item.freezes && !freezeOnArrival
+        ? partToFreeze(unmet, deliveredOn, keepsDays, bought, main.perPack)
+        : null;
     lines.push({
       item,
       need: n.qty,
@@ -631,19 +650,35 @@ export function buildList(
         labelled.some((p) => !p?.checked.includes(t)),
       ),
       firstUse: n.firstUse,
-      freezeOnArrival: Boolean(
-        packs > 0 &&
-        deliveredOn &&
-        item.storage === "fridge" &&
-        item.freezes &&
-        dayGap(deliveredOn, n.firstUse) > keepsDays,
-      ),
+      freezeOnArrival,
+      ...(freezePart ? { freezePart } : {}),
       uses: n.uses,
     });
   }
   return lines.sort(
     (a, b) => AISLES.indexOf(a.item.aisle) - AISLES.indexOf(b.item.aisle) || a.item.name.localeCompare(b.item.name),
   );
+}
+
+/**
+ * Of what a shop buys, the part for uses past its fridge life counted from the shop
+ * (`unmet`: the uses the kitchen can't cover), to freeze on arrival; null when none
+ * is, or it is too little to bag.
+ */
+export function partToFreeze(
+  unmet: Use[],
+  deliveredOn: string,
+  keepsDays: number,
+  bought: number,
+  perPack: number,
+): { qty: number; for: string } | null {
+  const late = unmet.filter((u) => dayGap(deliveredOn, u.date) > keepsDays);
+  const qty = Math.min(
+    bought,
+    late.reduce((t, u) => t + u.qty, 0),
+  );
+  if (!late.length || qty <= FREEZE_MIN * perPack) return null;
+  return { qty: Math.round(qty * 100) / 100, for: late.map((u) => u.date).sort()[0] };
 }
 
 /** Food that keeps this long is bought on the first shop, so later shops stay small. */
@@ -837,15 +872,21 @@ export function delivery(
   lines: ListLine[],
   got: string[],
   deliveredOn: string,
-): { item: string; add: number; status: "have" | null; goodUntil: string | null }[] {
+): { item: string; add: number; status: "have" | null; goodUntil: string | null; frozen?: number }[] {
   return lines
     .filter((l) => l.packs > 0 && got.includes(l.item.key))
-    .map((l) => ({
-      item: l.item.key,
-      add: l.item.staple ? 0 : boughtQty(l),
-      status: l.item.staple ? ("have" as const) : null,
-      goodUntil: l.item.keeps && !l.freezeOnArrival ? addDays(deliveredOn, l.item.keeps) : null,
-    }));
+    .map((l) => {
+      const add = l.item.staple ? 0 : boughtQty(l);
+      // Part of it frozen on arrival for a later use (`freezePart`): of `add`, that part goes in with no date.
+      const frozen = l.freezePart && !l.freezeOnArrival ? Math.min(add, l.freezePart.qty) : 0;
+      return {
+        item: l.item.key,
+        add,
+        status: l.item.staple ? ("have" as const) : null,
+        goodUntil: l.item.keeps && !l.freezeOnArrival ? addDays(deliveredOn, l.item.keeps) : null,
+        ...(frozen > 0 && frozen < add ? { frozen } : {}),
+      };
+    });
 }
 
 /**
@@ -853,8 +894,22 @@ export function delivery(
  * shop added (with the pack's date, when it has one, so Undo takes it from that pack
  * alone), and each cupboard staple's status before it was marked "have".
  */
+/** A shop's change as the packs it lands: the frozen part, when there is one, with no date. */
+function landed(c: {
+  add: number;
+  goodUntil?: string | null;
+  frozen?: number;
+}): { qty: number; goodUntil?: string | null }[] {
+  const dated = "goodUntil" in c ? { goodUntil: c.goodUntil ?? null } : {};
+  if (!c.frozen) return [{ qty: c.add, ...dated }];
+  return [
+    { qty: Math.round((c.add - c.frozen) * 100) / 100, ...dated },
+    { qty: c.frozen, goodUntil: null },
+  ];
+}
+
 export function undoOf(
-  changes: { item: string; add: number; status: "have" | null; goodUntil?: string | null }[],
+  changes: { item: string; add: number; status: "have" | null; goodUntil?: string | null; frozen?: number }[],
   stock: StockRow[],
 ): {
   added: { item: string; qty: number; goodUntil?: string | null }[];
@@ -862,9 +917,7 @@ export function undoOf(
 } {
   const before = (item: string) => stock.find((s) => s.item === item)?.status ?? null;
   return {
-    added: changes
-      .filter((c) => c.add > 0)
-      .map((c) => ({ item: c.item, qty: c.add, ...("goodUntil" in c ? { goodUntil: c.goodUntil ?? null } : {}) })),
+    added: changes.filter((c) => c.add > 0).flatMap((c) => landed(c).map((p) => ({ item: c.item, ...p }))),
     restore: changes
       .filter((c) => c.status && before(c.item) !== c.status)
       .map((c) => ({ item: c.item, status: before(c.item) })),
@@ -886,7 +939,7 @@ export type StockChange = { item: string; qty?: number; status?: StockRow["statu
  * the packs binned, to put back as they were.
  */
 export function landShop(
-  changes: { item: string; add: number; status: "have" | null; goodUntil: string | null }[],
+  changes: { item: string; add: number; status: "have" | null; goodUntil: string | null; frozen?: number }[],
   stock: StockRow[],
   on: string,
 ): { add: StockChange[]; dropped: DroppedBefore[] } {
@@ -900,11 +953,17 @@ export function landShop(
   return {
     add: [
       ...dropped.map((d) => ({ item: d.item, qty: -d.qty, good_until: d.goodUntil })),
-      ...changes.map((c) => ({
-        item: c.item,
-        ...(c.add > 0 ? { qty: c.add, good_until: c.goodUntil } : {}),
-        ...(c.status ? { status: c.status } : {}),
-      })),
+      ...changes.flatMap((c): StockChange[] =>
+        c.frozen
+          ? landed(c).map((p) => ({ item: c.item, qty: p.qty, good_until: p.goodUntil ?? null }))
+          : [
+              {
+                item: c.item,
+                ...(c.add > 0 ? { qty: c.add, good_until: c.goodUntil } : {}),
+                ...(c.status ? { status: c.status } : {}),
+              },
+            ],
+      ),
     ],
     dropped,
   };
@@ -913,8 +972,8 @@ export function landShop(
 /** Fresh food a shop put straight in the freezer, with the day it is first wanted, for a defrost reminder. */
 export function frozenOnArrival(lines: ListLine[], got: string[]): FrozenOnArrival[] {
   return lines
-    .filter((l) => l.freezeOnArrival && l.packs > 0 && got.includes(l.item.key))
-    .map((l) => ({ item: l.item.key, for: l.firstUse }));
+    .filter((l) => (l.freezeOnArrival || l.freezePart) && l.packs > 0 && got.includes(l.item.key))
+    .map((l) => ({ item: l.item.key, for: l.freezeOnArrival ? l.firstUse : l.freezePart!.for }));
 }
 
 /**
