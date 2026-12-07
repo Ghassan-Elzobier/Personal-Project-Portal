@@ -12,6 +12,7 @@ import { addDays } from "../dates/week.ts";
 import { INGREDIENTS, type Ingredient } from "./ingredients.ts";
 import type { Recipe } from "./recipes.ts";
 import {
+  boughtQty,
   delivery,
   linesFor,
   minus,
@@ -47,7 +48,7 @@ export function countedDelivery(lines: ListLine[], got: string[], deliveredOn: s
   return delivery(lines, got, deliveredOn).map((c) => {
     const l = lineOf.get(c.item);
     if (!l?.item.staple) return c;
-    return { ...c, add: cents(l.packs * packInItemUnit(l.item, l.packQty, l.packUnit)) };
+    return { ...c, add: cents(boughtQty(l)) };
   });
 }
 
