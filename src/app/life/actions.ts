@@ -5,7 +5,7 @@ import type { Tag } from "@/lib/life/allergens";
 import type { PackUnit } from "@/lib/life/ingredients";
 import type { Slot } from "@/lib/life/nutrition";
 import { isOtherSize, type OtherSize } from "@/lib/life/other-meal";
-import * as ops from "@/lib/life/operations";
+import * as ops from "@/lib/portal/life";
 import type { LifeProfile } from "@/lib/life/profile";
 
 // The Life pages' buttons. Each checks for the owner, then runs the shared operation.

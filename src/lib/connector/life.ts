@@ -1,20 +1,20 @@
 import "server-only";
 import { clock, parseClock } from "../dates/week";
 import { err, ok, type Json, type Tool } from "../mcp/tool";
-import { resolve, workout } from "./gym/program";
-import { plan } from "./gym/duration";
-import { demoFor } from "./gym/media";
-import { nextWorkout } from "./gym/progress";
-import { planTarget } from "./gym/deload";
-import { asLeftover, FSA_ADVICE, ruleEatBy } from "./leftovers";
-import { kitchenRead } from "./kitchen-read";
-import { lifeToday, loadLife } from "./load";
-import type { Slot } from "./nutrition";
-import { isOtherSize } from "./other-meal";
-import * as ops from "./operations";
-import { recipe } from "./recipes";
-import { money } from "./shopping";
-import { cookBatches, freshTrips, isReturning, routineFor, shopsOn, viewOn, type LifeState } from "./state";
+import { resolve, workout } from "../life/gym/program";
+import { plan } from "../life/gym/duration";
+import { demoFor } from "../life/gym/media";
+import { nextWorkout } from "../life/gym/progress";
+import { planTarget } from "../life/gym/deload";
+import { asLeftover, FSA_ADVICE, ruleEatBy } from "../life/leftovers";
+import { kitchenRead } from "../life/kitchen-read";
+import { lifeToday, loadLife } from "../life/load";
+import type { Slot } from "../life/nutrition";
+import { isOtherSize } from "../life/other-meal";
+import * as ops from "../portal/life";
+import { recipe } from "../life/recipes";
+import { money } from "../life/shopping";
+import { cookBatches, freshTrips, isReturning, routineFor, shopsOn, viewOn, type LifeState } from "../life/state";
 
 // Life tools for the Claude connector: what today holds, and one-line logging
 // ("65.4 kg", "skipped lunch", "bench 60 for 5"). Writes go through the same

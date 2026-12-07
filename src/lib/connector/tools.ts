@@ -26,12 +26,12 @@ import { CODE_MAP, PARTS, RENDERER, VIEWS, allFindings, codeLabel, viewById, vie
 import { achieved, latestResults } from "../lab/results";
 import { loadStudy } from "../study/load";
 import { err, ok, type Json, type Tool, type ToolResult } from "../mcp/tool";
-import { LIFE_INSTRUCTIONS, LIFE_TOOLS } from "../life/connector";
+import { LIFE_INSTRUCTIONS, LIFE_TOOLS } from "./life";
 import { TODO_TOOLS, todoForClaude } from "../life/todos/connector";
 import { loadTodos } from "../life/todos/operations";
 import { dueSoon } from "../life/todos/todos";
 import { MONEY_INSTRUCTIONS, MONEY_TOOLS } from "../money/connector";
-import * as lifeOps from "../life/operations";
+import * as lifeOps from "../portal/life";
 import { TUTOR_TOOLS } from "../tutor/connector";
 import { CLIENT_INSTRUCTIONS, CLIENT_TOOLS } from "../clients/connector";
 import { WORK_INSTRUCTIONS, WORK_TOOLS } from "../work/connector";
