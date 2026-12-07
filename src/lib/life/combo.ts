@@ -25,7 +25,9 @@ import {
   type WeekPlan,
 } from "./planner.ts";
 import { mainProtein, recipe, type Recipe } from "./recipes.ts";
+import { cheapestMix, type PackSize } from "./pack-sizes.ts";
 import {
+  boughtQty,
   buildList,
   fromKitchen,
   goodStock,
@@ -35,6 +37,7 @@ import {
   openedPacks,
   opensShort,
   packInItemUnit,
+  packOptions,
   packsOf,
   splitTrips,
   weekNeeds,
@@ -65,6 +68,15 @@ export type ComboItem = {
   openedOnly?: boolean;
   /** Of `have`, what is in the freezer: used last, and kept when left over, so never waste. */
   frozen?: number;
+  /**
+   * Every size the shop sells it in, when more than one: packs are then the mix the
+   * list would buy (`cheapestMix`), not `perPack` alone.
+   */
+  sizes?: PackSize[];
+  /** Food that freezes raw: weighing sizes, a pack's rest goes in the freezer, so it costs nothing. */
+  freezes?: boolean;
+  /** Its opened rest goes off: the list buys one size of it, not a mix. */
+  oneSize?: boolean;
 };
 
 /** A dish that could fill one place in the week, and what it would use there. */
@@ -134,12 +146,10 @@ class Basket {
         buy = 1;
       }
     } else {
-      const short = q - it.have;
-      const packs = short > 1e-9 ? Math.max(1, Math.ceil(short / it.perPack - 0.02)) : 0;
-      const left = it.have + packs * it.perPack - q;
-      pence = packs * it.pence;
-      buy = packs > 0 ? 1 : 0;
-      waste = wasteOf(it, left);
+      const b = packsFor(it, q - it.have);
+      pence = b.pence;
+      buy = b.packs > 0 ? 1 : 0;
+      waste = wasteOf(it, it.have + b.qty - q, b.price);
     }
     this.pc[i] = pence;
     this.wc[i] = waste;
@@ -183,25 +193,66 @@ class Basket {
 /** One ingredient's packs and leftover value at a quantity the week needs. */
 export function itemCost(it: ComboItem, q: number): { pence: number; waste: number; buy: boolean } {
   if (it.staple) return q > 1e-9 && it.staple === "out" ? { pence: it.pence, waste: 0, buy: true } : NOTHING;
-  const short = q - it.have;
-  // As the list rounds: a pack that falls 2% short still does.
-  const packs = short > 1e-9 ? Math.max(1, Math.ceil(short / it.perPack - 0.02)) : 0;
-  const left = it.have + packs * it.perPack - q;
+  const b = packsFor(it, q - it.have);
   return {
-    pence: packs * it.pence,
-    waste: wasteOf(it, left),
-    buy: packs > 0,
+    pence: b.pence,
+    waste: wasteOf(it, it.have + b.qty - q, b.price),
+    buy: b.packs > 0,
   };
 }
 
-/** What a leftover is worth when it goes off: the freezer's part is used last and keeps, so it never is. */
-function wasteOf(it: ComboItem, left: number): number {
+type Bought = { pence: number; qty: number; packs: number; price: PackSize };
+const boughtCache = new WeakMap<ComboItem, Map<number, Bought>>();
+
+/**
+ * The packs bought for what the kitchen is short of. As the list rounds: a pack that
+ * falls 2% short still does. With more than one size, the list's own choice: the
+ * cheapest once what goes off is counted (a rest that freezes goes off never), a mix
+ * of sizes unless its opened rest goes off. `price` is what a leftover is worth a pack.
+ */
+function packsFor(it: ComboItem, short: number): Bought {
+  if (!(short > 1e-9)) return { pence: 0, qty: 0, packs: 0, price: it };
+  if (!it.sizes) {
+    const packs = Math.max(1, Math.ceil(short / it.perPack - 0.02));
+    return { pence: packs * it.pence, qty: packs * it.perPack, packs, price: it };
+  }
+  // The search asks the same few amounts again and again.
+  const key = Math.round(short * 1000);
+  let cache = boughtCache.get(it);
+  if (!cache) boughtCache.set(it, (cache = new Map()));
+  const hit = cache.get(key);
+  if (hit) return hit;
+  let b: Bought;
+  if (it.oneSize) {
+    let best: (Bought & { cost: number }) | null = null;
+    for (const size of it.sizes) {
+      const packs = Math.max(1, Math.ceil(short / size.perPack - 0.02));
+      const qty = packs * size.perPack;
+      const cost = packs * size.pence + wasteOf(it, it.have + qty - (it.have + short), size);
+      if (!best || cost < best.cost - 1e-6) best = { pence: packs * size.pence, qty, packs, price: size, cost };
+    }
+    b = { pence: best!.pence, qty: best!.qty, packs: best!.packs, price: best!.price };
+  } else {
+    const mix = cheapestMix(it.sizes, short, (left, m) =>
+      it.freezes || !it.perishable || m.qty <= 0 ? 0 : (left * m.pence) / m.qty,
+    );
+    b = { pence: mix.pence, qty: mix.qty, packs: mix.packs, price: { perPack: mix.qty, pence: mix.pence } };
+  }
+  cache.set(key, b);
+  return b;
+}
+
+/**
+ * What a leftover is worth when it goes off, at `price` a pack (the item's own, or
+ * what the packs bought cost): the freezer's part is used last and keeps, so it never is.
+ */
+function wasteOf(it: ComboItem, left: number, price: PackSize = it): number {
   let off = left - (it.frozen ?? 0);
   if (it.openedOnly && off > 1e-9) {
-    const part = off % it.perPack;
-    off = it.perPack - part < 1e-6 ? 0 : part;
+    const part = off % price.perPack;
+    off = price.perPack - part < 1e-6 ? 0 : part;
   }
-  return it.perishable && off > 1e-9 ? (off / it.perPack) * it.pence : 0;
+  return it.perishable && off > 1e-9 && price.perPack > 0 ? (off / price.perPack) * price.pence : 0;
 }
 const NOTHING = { pence: 0, waste: 0, buy: false };
 
@@ -420,9 +471,8 @@ export function portionCost(r: Recipe, products: Product[], scale = 1): number {
   for (const l of linesFor(r, 1, scale)) {
     const item = INGREDIENTS.get(l.item);
     if (!item) continue;
-    const product = products.find((p) => p.item === l.item);
-    const perPack = packInItemUnit(item, product?.packQty ?? item.pack.qty, product?.packUnit ?? item.pack.unit);
-    pence += (l.qty / perPack) * (product?.pence ?? item.pack.pence);
+    const size = packOptions(item, products)[0];
+    pence += (l.qty / size.perPack) * size.pence;
   }
   return Math.round(pence);
 }
@@ -447,12 +497,19 @@ function goodFrom(k: Kitchen, start: string): Kitchen {
 function comboItem(key: string, k: Kitchen): ComboItem | null {
   const ing = INGREDIENTS.get(key);
   if (!ing) return null;
-  const product = k.products.find((p) => p.item === key);
+  const options = packOptions(ing, k.products);
   const row = k.stock.find((s) => s.item === key);
   return {
     key,
-    perPack: packInItemUnit(ing, product?.packQty ?? ing.pack.qty, product?.packUnit ?? ing.pack.unit),
-    pence: product?.pence ?? ing.pack.pence,
+    perPack: options[0].perPack,
+    pence: options[0].pence,
+    ...(options.length > 1 && !ing.staple
+      ? {
+          sizes: options.map((o) => ({ perPack: o.perPack, pence: o.pence })),
+          ...(ing.freezes ? { freezes: true } : {}),
+          ...(opensShort(ing) ? { oneSize: true } : {}),
+        }
+      : {}),
     have: ing.staple ? 0 : Math.max(0, row?.qty ?? 0),
     ...(ing.staple ? { staple: row?.status === "have" ? ("in" as const) : ("out" as const) } : {}),
     // Fresh food goes off wherever it is kept (bread in the bread bin too), and food
@@ -493,7 +550,10 @@ function costOfPlaced(plan: WeekPlan, placed: Placement[], k: Kitchen): WeekCost
           ),
         )
       : [buildList(needs, k.stock, k.products, k.rules, null)];
-  const bought = new Map<string, number>();
+  // What the list's packs hold and cost, item by item: waste is priced at what was paid.
+  const bought = new Map<string, PackSize>();
+  // The size bought of food whose opened rest goes off (the list buys it in one size).
+  const sizeOf = new Map<string, PackSize>();
   let pence = 0;
   let cupboard = 0;
   let items = 0;
@@ -505,10 +565,15 @@ function costOfPlaced(plan: WeekPlan, placed: Placement[], k: Kitchen): WeekCost
     for (const l of buying) {
       pence += l.pence;
       if (l.item.staple) cupboard += l.pence;
-      bought.set(
-        l.item.key,
-        (bought.get(l.item.key) ?? 0) + (l.item.staple ? 0 : l.packs * packInItemUnit(l.item, l.packQty, l.packUnit)),
-      );
+      if (l.item.staple) continue;
+      const was = bought.get(l.item.key) ?? { perPack: 0, pence: 0 };
+      bought.set(l.item.key, { perPack: was.perPack + boughtQty(l), pence: was.pence + l.pence });
+      const main = l.buys[0];
+      if (main)
+        sizeOf.set(l.item.key, {
+          perPack: packInItemUnit(l.item, main.packQty, main.packUnit),
+          pence: main.pence / main.packs,
+        });
     }
   }
   const need = new Map(needs.map((n) => [n.item, n.qty]));
@@ -524,11 +589,17 @@ function costOfPlaced(plan: WeekPlan, placed: Placement[], k: Kitchen): WeekCost
         n,
         k.stock.find((x) => x.item === key),
       ).left;
-      const o = openedPacks(ing, left, it.perPack);
-      waste += ((o.wasted + o.rest) / it.perPack) * it.pence;
+      const size = sizeOf.get(key) ?? it;
+      const o = openedPacks(ing, left, size.perPack);
+      waste += ((o.wasted + o.rest) / size.perPack) * size.pence;
       continue;
     }
-    waste += wasteOf(it, it.have + (bought.get(key) ?? 0) - (need.get(key) ?? 0));
+    const b = bought.get(key);
+    waste += wasteOf(
+      it,
+      it.have + (b?.perPack ?? 0) - (need.get(key) ?? 0),
+      b && !it.openedOnly ? b : (sizeOf.get(key) ?? it),
+    );
   }
   let kcal = 0;
   for (const p of placed) {

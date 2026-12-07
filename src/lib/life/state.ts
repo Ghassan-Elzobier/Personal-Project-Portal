@@ -50,7 +50,7 @@ import {
   listTotal,
   money,
   needsOf,
-  packInItemUnit,
+  boughtQty,
   packsOf,
   spareUntil,
   splitTrips,
@@ -742,7 +742,7 @@ function pendingSpare(s: LifeState): StockRow[] {
       .filter((l) => l.packs > 0)
       .map((l): StockRow => {
         if (l.item.staple) return { item: l.item.key, qty: 0, status: "have", goodUntil: null };
-        const rest = Math.max(0, l.have + l.packs * packInItemUnit(l.item, l.packQty, l.packUnit) - l.need);
+        const rest = Math.max(0, l.have + boughtQty(l) - l.need);
         return {
           item: l.item.key,
           qty: rest,

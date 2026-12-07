@@ -22,7 +22,7 @@ import {
   type StoredEvidence,
   type UnitFact,
 } from "./match";
-import { employerKey, isLive, needsNextStep } from "./next-step";
+import { closingSoon, employerKey, isLive, needsNextStep } from "./next-step";
 import { rhythmLine, searchRhythm, sentThisWeek, type Rhythm } from "./rhythm";
 import { listContacts, listEvidence, listPostings, listSources, type JobRow, type JobSource } from "./store";
 
@@ -220,6 +220,8 @@ export type Hub = {
   failing: number;
   /** Applications sent this week, as a record and never a target. */
   sentThisWeek: number;
+  /** Roles wanted and not applied for that close within a week, soonest first. */
+  closing: RoleView[];
 };
 
 /** One short reading of the job hunt beside your study, for the Today page. */
@@ -253,6 +255,7 @@ export function hubFrom(board: JobBoard, overview: StudyOverview): Hub {
       (s) => s.active && s.kind !== "link" && s.last_error && (!s.last_ok_at || s.last_read_at !== s.last_ok_at),
     ).length,
     sentThisWeek: sentThisWeek(board.rhythm),
+    closing: closingSoon(board.roles, board.today),
   };
 }
 

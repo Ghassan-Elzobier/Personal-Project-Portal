@@ -4,21 +4,6 @@
       "count": 2
     }
   },
-  "src/app/page.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/app/study/page.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/app/tasks/page.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/lib/life/calendar-sync.ts": {
     "no-restricted-imports": {
       "count": 1

@@ -125,8 +125,17 @@ function byAisle(lines: ListLine[]) {
         ...(l.product ? { product: l.product.name } : {}),
         needed: amount(l.item, l.need),
         ...(l.have > 0 ? { already_have: amount(l.item, l.have) } : {}),
-        packs: l.packs,
+        packs: l.buys[0]?.packs ?? l.packs,
         pack: packLabel(l.packQty, l.packUnit),
+        ...(l.buys.length > 1
+          ? {
+              also: l.buys.slice(1).map((b) => ({
+                ...(b.product ? { product: b.product.name } : {}),
+                packs: b.packs,
+                pack: packLabel(b.packQty, b.packUnit),
+              })),
+            }
+          : {}),
         price: `${l.priced === "estimate" ? "about " : ""}${money(l.pence)}`,
       })),
   })).filter((g) => g.items.length);

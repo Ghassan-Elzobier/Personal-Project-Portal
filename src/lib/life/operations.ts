@@ -1039,6 +1039,8 @@ export function saveProduct(input: {
   packUnit: PackUnit;
   pence: number | null;
   checked: Tag[];
+  /** The link of the product being edited; none for a new size. */
+  wasUrl?: string | null;
 }): Promise<Result> {
   return run(async () => {
     const item = INGREDIENTS.get(input.item);
@@ -1056,14 +1058,14 @@ export function saveProduct(input: {
       pence: input.pence,
       checked: input.checked,
     };
-    await store.saveProduct(product);
+    await store.saveProduct(product, input.wasUrl ?? null);
     return {};
   });
 }
 
-export function removeProduct(item: string): Promise<Result> {
+export function removeProduct(item: string, url: string): Promise<Result> {
   return run(async () => {
-    await store.removeProduct(item);
+    await store.removeProduct(item, url);
     return {};
   });
 }

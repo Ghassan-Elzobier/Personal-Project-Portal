@@ -7,7 +7,7 @@
 
 import { findSkills } from "./skills.ts";
 
-export const EXTRACT_VERSION = 1;
+export const EXTRACT_VERSION = 2;
 
 export type RequirementLevel = "required" | "preferred" | "responsibility" | "unstated";
 export type Seniority = "intern" | "junior" | "any" | "mid" | "senior" | "lead";
@@ -29,7 +29,49 @@ export type Details = {
   unknownTerms?: string[];
   /** Claude read the requirements, because the rules could not (ai-requirements.ts). */
   readBy?: "claude";
+  /** YYYY-MM-DD: the day applications close, when the advert says so on a line of its own. */
+  closesOn?: string;
 };
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const CLOSING_WORDS = /closing date|\bcloses\b|deadline|apply by|applications? (?:close|by|before|until)/i;
+const MONTH_NAME =
+  "(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\\b\\.?";
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const realDay = (y: number, m: number, d: number) => {
+  const at = new Date(Date.UTC(y, m - 1, d));
+  return at.getUTCFullYear() === y && at.getUTCMonth() === m - 1 && at.getUTCDate() === d
+    ? `${y}-${pad(m)}-${pad(d)}`
+    : null;
+};
+
+/**
+ * The closing day from one line that names it ("Closing date: 30 November 2026",
+ * "apply by 30/11/2026", "closes 30 Nov"). Rules only. A date with no year takes the
+ * first one on or after `postedOn`; with no `postedOn` it is left out.
+ */
+export function closingDate(line: string, postedOn?: string | null): string | null {
+  const words = CLOSING_WORDS.exec(line);
+  if (!words) return null;
+  // The date that follows the closing words, on the same line.
+  const rest = line.slice(words.index);
+  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(rest);
+  if (iso) return realDay(+iso[1], +iso[2], +iso[3]);
+  const numeric = /\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(rest);
+  if (numeric) return realDay(+numeric[3], +numeric[2], +numeric[1]);
+  const named = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH_NAME}(?:,?\\s+(\\d{4}))?`, "i").exec(
+    rest,
+  );
+  if (!named) return null;
+  const day = +named[1];
+  const month = MONTHS.indexOf(named[2].slice(0, 3).toLowerCase()) + 1;
+  if (named[3]) return realDay(+named[3], month, day);
+  if (!postedOn) return null;
+  const year = +postedOn.slice(0, 4);
+  const that = realDay(year, month, day);
+  return that && that >= postedOn ? that : realDay(year + 1, month, day);
+}
 
 const ENTITIES: Record<string, string> = {
   amp: "&",
@@ -206,7 +248,10 @@ function groupWithin(line: string, startGroup: number): { skill: string; group: 
   return out;
 }
 
-export function extractRequirements(text: string): { requirements: Requirement[]; details: Details } {
+export function extractRequirements(
+  text: string,
+  postedOn?: string | null,
+): { requirements: Requirement[]; details: Details } {
   const lines = text
     .split("\n")
     .map((l) => l.trim())
@@ -230,6 +275,7 @@ export function extractRequirements(text: string): { requirements: Requirement[]
   let group = 0;
 
   for (const { line, section } of sections) {
+    details.closesOn ??= closingDate(line, postedOn) ?? undefined;
     if (/early[- ]career|new graduates?|recent graduates?/i.test(line) && section !== "about")
       details.earlyCareer = true;
     if (/security clearance|\b(?:SC|DV) clear|\bclearable\b|british (?:citizen|national)|uk nationals?\b/i.test(line))
