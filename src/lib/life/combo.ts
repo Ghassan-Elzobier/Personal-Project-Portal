@@ -212,11 +212,31 @@ export function searchSize(p: ComboProblem): number {
   for (const s of sessions) {
     const places = p.places.filter((x) => x.session === s);
     const n = Math.max(...places.map((x) => x.dishes.length));
+    // Places that are alike need only one order of their dishes; places that differ need every order.
+    const alike = places.every((x, k) => k === 0 || sameDishes(places[k - 1], x));
     let ways = 1;
-    for (let k = 0; k < places.length; k++) ways = (ways * (n - k)) / (k + 1);
+    for (let k = 0; k < places.length; k++) ways = alike ? (ways * (n - k)) / (k + 1) : ways * (n - k);
     size *= Math.max(1, ways);
   }
   return size;
+}
+
+/**
+ * Two places offer the same dishes, in the same order, each using the same food: then
+ * swapping their dishes gives the same week. Places that feed different numbers differ.
+ */
+function sameDishes(a: { dishes: ComboDish[] }, b: { dishes: ComboDish[] }): boolean {
+  return (
+    a.dishes.length === b.dishes.length &&
+    a.dishes.every((d, i) => {
+      const e = b.dishes[i];
+      return (
+        d.key === e.key &&
+        d.uses.length === e.uses.length &&
+        d.uses.every((u, j) => u.item === e.uses[j].item && u.qty === e.uses[j].qty)
+      );
+    })
+  );
 }
 
 const FULL_SEARCH = 400_000;
@@ -234,6 +254,7 @@ export function searchWeeks(
   p: ComboProblem,
   opts: { start?: number[]; keep?: number } = {},
 ): { best: ComboChoice[]; cheapest: ComboChoice[] } {
+  if (process.env.DBG_SIZE) console.log('SIZE', searchSize(p), p.places.map((x) => x.session + ':' + x.dishes.length).join(' '));
   const most = Math.max(2, p.places.length - 1);
   const found = search(p, most, opts.start, opts.keep ?? 6);
   return found.best.length ? found : search(p, Infinity, opts.start, opts.keep ?? 6);
@@ -270,12 +291,16 @@ function search(
   };
 
   if (searchSize(p) <= FULL_SEARCH) {
-    // Every week. Within a session the dishes come in list order, so no week is counted twice.
+    // Every week. Within a session, alike places take their dishes in list order, so no
+    // week is counted twice; places that feed different numbers try every order.
     const order = p.places.map((x) => new Map(x.dishes.map((d, i) => [d.key, i])));
+    const alike = p.places.map(
+      (x, k) => k > 0 && p.places[k - 1].session === x.session && sameDishes(p.places[k - 1], x),
+    );
     const walk = (k: number) => {
       if (k === n) return consider();
       const place = p.places[k];
-      const before = k > 0 && p.places[k - 1].session === place.session ? p.places[k - 1].dishes[picks[k - 1]] : null;
+      const before = alike[k] ? p.places[k - 1].dishes[picks[k - 1]] : null;
       const from = before ? (order[k].get(before.key) ?? -1) + 1 : 0;
       for (let d = from; d < place.dishes.length; d++) {
         const dish = place.dishes[d];
