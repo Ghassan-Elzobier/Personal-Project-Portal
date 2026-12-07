@@ -28,6 +28,11 @@ export async function setTracking(gid: string, patch: jobs.TrackingPatch) {
   return jobs.setTracking(gid, patch);
 }
 
+export async function setContact(company: string, note: string) {
+  await requireOwner();
+  return jobs.setContact(company, note);
+}
+
 export async function addRoleByHand(input: {
   title: string;
   company: string;

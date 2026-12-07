@@ -8,9 +8,9 @@ import { ToggleChip } from "@/components/ui";
 import { shortDate } from "@/lib/dates/week";
 import { BANDS, type RequirementView, type SkillStatus } from "@/lib/jobs/match";
 import type { RoleView } from "@/lib/jobs/load";
-import { isLive, suggestedStep } from "@/lib/jobs/next-step";
+import { askedForReferral, isLive, suggestedStep } from "@/lib/jobs/next-step";
 import { LEVELS } from "@/lib/jobs/skills";
-import { editRoleDetails, readRoleAdvert, setTracking } from "./actions";
+import { editRoleDetails, readRoleAdvert, setContact, setTracking } from "./actions";
 
 const INTEREST = [
   { value: 0, label: "Not for me" },
@@ -210,6 +210,7 @@ export function RolePane({
   const [action, setAction] = useState(role.next_action);
   const [actionOn, setActionOn] = useState(role.next_action_on ?? "");
   const [notes, setNotes] = useState(role.notes);
+  const [contact, setContactNote] = useState(role.contact ?? "");
   const [editing, setEditing] = useState(false);
   // A feed rewrites its own roles on every read, so only a role added by hand can be edited.
   const editable = role.source_kind === "manual";
@@ -229,10 +230,20 @@ export function RolePane({
       if (result.error) toast(result.error, { tone: "error" });
     });
 
+  const saveContact = () =>
+    start(async () => {
+      const result = await setContact(role.company, contact);
+      if (result.error) toast(result.error, { tone: "error" });
+    });
+
   // While a role in progress has no dated step, offer its stage's usual one. Nothing is
-  // filled in until the owner taps it.
+  // filled in until the owner taps it. Once the step asking a contact for a referral has
+  // been taken (its date cleared, its words left), the next suggestion is to apply.
+  const saved = role.contact?.trim() ?? "";
   const suggestion =
-    isLive({ stage, closed_at: role.closed_at }) && !actionOn ? suggestedStep(stage, today, role.fit.showing) : null;
+    isLive({ stage, closed_at: role.closed_at }) && !actionOn
+      ? suggestedStep(stage, today, role.fit.showing, askedForReferral(action) ? null : saved)
+      : null;
 
   const unstated = role.fit.must.some((m) => m.level === "unstated");
   const flags: ReactNode[] = [];
@@ -347,6 +358,18 @@ export function RolePane({
                 </option>
               ))}
             </select>
+          </label>
+
+          <label className="block text-sm">
+            <span className="mb-1 block font-semibold">Who you know at {role.company}</span>
+            <input
+              value={contact}
+              onChange={(e) => setContactNote(e.target.value)}
+              onBlur={() => contact.trim() !== saved && saveContact()}
+              maxLength={200}
+              placeholder="A first name and how you know them"
+              className={field}
+            />
           </label>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_10rem]">
