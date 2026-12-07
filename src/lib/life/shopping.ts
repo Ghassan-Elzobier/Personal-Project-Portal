@@ -883,7 +883,11 @@ export function delivery(
         item: l.item.key,
         add,
         status: l.item.staple ? ("have" as const) : null,
-        goodUntil: l.item.keeps && !l.freezeOnArrival ? addDays(deliveredOn, l.item.keeps) : null,
+        // All of it frozen (the kitchen covers the early uses): one pack with no date.
+        goodUntil:
+          l.item.keeps && !l.freezeOnArrival && !(frozen > 0 && frozen >= add)
+            ? addDays(deliveredOn, l.item.keeps)
+            : null,
         ...(frozen > 0 && frozen < add ? { frozen } : {}),
       };
     });

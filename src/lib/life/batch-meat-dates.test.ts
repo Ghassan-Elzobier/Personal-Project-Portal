@@ -173,3 +173,20 @@ test("a batch week planned with its delivery day never costs less waste than one
   const planned = suggestWeek(profile, START, [], {}, {}, START, "batch", kitchen("2026-11-21"));
   assert.equal(planned.cooks.length, plan.cooks.length);
 });
+
+test("when the kitchen covers the early cook, all that is bought for the late one lands frozen", () => {
+  // Sunday's mince is in the fridge already; the shop buys only Wednesday's, a whole 500 g pack.
+  const stock = [{ item: "beef-mince", qty: 300, status: null, goodUntil: "2026-11-16" }];
+  const [line] = buildList(
+    [need("beef-mince", ["2026-11-15", 300], ["2026-11-18", 500])],
+    stock as Parameters<typeof buildList>[1],
+    [],
+    NO_RULES,
+    DELIVERED,
+  );
+  assert.ok(line.freezePart, "Wednesday's share is to be frozen");
+  const [change] = delivery([line], ["beef-mince"], DELIVERED);
+  assert.equal(change.goodUntil, null, "it lands as a frozen pack, with no use-by");
+  assert.equal(change.frozen, undefined);
+  assert.deepEqual(frozenOnArrival([line], ["beef-mince"]), [{ item: "beef-mince", for: "2026-11-18" }]);
+});
