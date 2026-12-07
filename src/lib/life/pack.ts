@@ -2,18 +2,19 @@
 // ingredient is counted. Pure and free of the ingredient list, so the product form
 // can use it in the browser.
 
-import type { Ingredient, Unit } from "./ingredients.ts";
+import type { Ingredient, PackUnit, Unit } from "./ingredients.ts";
 
-type Counted = Pick<Ingredient, "unit" | "each">;
+type Counted = Pick<Ingredient, "unit" | "each" | "bulb">;
 
 /** The units a pack can be given in: the ones the ingredient's amounts convert to. */
-export function packUnits(item: Counted): Unit[] {
+export function packUnits(item: Counted): PackUnit[] {
+  if (item.bulb && item.each) return ["bulb", "each", "g"];
   if (item.each) return ["g", "ml", "each"];
   return item.unit === "each" ? ["each"] : ["g", "ml"];
 }
 
 /** Why this pack size can't be used for the ingredient, or null when it can. */
-export function packProblem(item: Counted, qty: number, unit: Unit): string | null {
+export function packProblem(item: Counted, qty: number, unit: PackUnit): string | null {
   if (!(qty > 0) || !Number.isFinite(qty)) return "Give the pack size.";
   if (packUnits(item).includes(unit)) return null;
   return item.unit === "each"
@@ -27,12 +28,34 @@ export function packProblem(item: Counted, qty: number, unit: Unit): string | nu
  */
 export function linkDisagrees(
   item: Counted,
-  product: { url: string; packQty: number; packUnit: Unit },
-): { qty: number; unit: Unit } | null {
-  const linked = packFromSlug(product.url);
+  product: { url: string; packQty: number; packUnit: PackUnit },
+): { qty: number; unit: PackUnit } | null {
+  const linked = packFromLink(packUnits(item), product.url);
   if (!linked || !packUnits(item).includes(linked.unit)) return null;
   const same = linked.unit === product.packUnit && Math.abs(linked.qty - product.packQty) <= linked.qty * 0.05;
   return same ? null : linked;
+}
+
+/**
+ * The pack a link gives, in the units a pack can be given in (`packUnits`): a count is
+ * bulbs for something counted in cloves, so "garlic x4" is four bulbs.
+ */
+export function packFromLink(units: readonly PackUnit[], url: string): { qty: number; unit: PackUnit } | null {
+  const pack = packFromSlug(url);
+  return pack && pack.unit === "each" && units.includes("bulb") ? { qty: pack.qty, unit: "bulb" } : pack;
+}
+
+/**
+ * A saved product's pack, put right when it was saved as the link's count in cloves
+ * before garlic was counted in bulbs: "garlic x4" saved as 4 cloves is 4 bulbs.
+ */
+export function savedPack(
+  item: Counted,
+  product: { url: string; packQty: number; packUnit: PackUnit },
+): { qty: number; unit: PackUnit } {
+  const linked = packFromLink(packUnits(item), product.url);
+  const misread = linked?.unit === "bulb" && product.packUnit === "each" && product.packQty === linked.qty;
+  return misread ? linked : { qty: product.packQty, unit: product.packUnit };
 }
 
 /**

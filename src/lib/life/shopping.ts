@@ -15,7 +15,7 @@ import {
   toGrams,
   type Aisle,
   type Ingredient,
-  type Unit,
+  type PackUnit,
 } from "./ingredients.ts";
 import { packProblem } from "./pack.ts";
 import { cheapestMix } from "./pack-sizes.ts";
@@ -27,7 +27,7 @@ export type Product = {
   url: string;
   name: string;
   packQty: number;
-  packUnit: Unit;
+  packUnit: PackUnit;
   pence: number | null;
   /** Allergen tags you confirmed are absent from this product's label. */
   checked: Tag[];
@@ -204,7 +204,7 @@ export type Buy = {
   product: Product | null;
   packs: number;
   packQty: number;
-  packUnit: Unit;
+  packUnit: PackUnit;
   pence: number;
   link: string;
 };
@@ -217,7 +217,7 @@ export type ListLine = {
   packs: number;
   /** The size bought most of (or the one it would buy): `buys` has every size. */
   packQty: number;
-  packUnit: Unit;
+  packUnit: PackUnit;
   /** Pence for all the packs, from your products' prices or the typical one. */
   pence: number;
   priced: "yours" | "estimate";
@@ -235,7 +235,7 @@ export type ListLine = {
 };
 
 /** The pack a product holds, or the usual pack when it was saved in a unit the ingredient can't count in. */
-function usablePack(item: Ingredient, product: Product | null | undefined): { qty: number; unit: Unit } {
+function usablePack(item: Ingredient, product: Product | null | undefined): { qty: number; unit: PackUnit } {
   if (!product || packProblem(item, product.packQty, product.packUnit)) return item.pack;
   return { qty: product.packQty, unit: product.packUnit };
 }
@@ -244,7 +244,7 @@ function usablePack(item: Ingredient, product: Product | null | undefined): { qt
 export type PackOption = {
   product: Product | null;
   packQty: number;
-  packUnit: Unit;
+  packUnit: PackUnit;
   /** One pack in the item's own unit. */
   perPack: number;
   pence: number;
@@ -562,7 +562,7 @@ export function fromFreezer(
 }
 
 /** Pack contents in the ingredient's own unit. */
-export function packInItemUnit(item: Ingredient, packQty: number, packUnit: Unit): number {
+export function packInItemUnit(item: Ingredient, packQty: number, packUnit: PackUnit): number {
   const pack = packProblem(item, packQty, packUnit) ? item.pack : { qty: packQty, unit: packUnit };
   if (pack.unit === item.unit) return pack.qty;
   return fromGrams(item, toGrams(item, pack.qty, pack.unit));
@@ -1047,8 +1047,9 @@ export function amount(item: Ingredient, qty: number): string {
   return `${Math.max(1, Math.round(qty))} ${unit}`;
 }
 
-export function packLabel(qty: number, unit: Unit): string {
+export function packLabel(qty: number, unit: PackUnit): string {
   if (unit === "each") return `${qty}`;
+  if (unit === "bulb") return `${qty} ${qty === 1 ? "bulb" : "bulbs"}`;
   if (qty >= 1000 && qty % 100 === 0) return `${qty / 1000} ${unit === "g" ? "kg" : "l"}`;
   return `${qty} ${unit}`;
 }

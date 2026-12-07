@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isLive, needsNextStep } from "./next-step.ts";
 import { suggestedStep } from "./next-step.ts";
+import { askedForReferral, employerKey } from "./next-step.ts";
 
 // Made-up roles: the repository is public.
 const role = (name: string, stage: string, plan: { action?: string; on?: string | null; closed?: boolean } = {}) => ({
@@ -103,4 +104,25 @@ test("every suggested step is under 300 characters and dated from today on", () 
     assert.ok(step.next_action.length < 300, stage);
     assert.ok(step.next_action_on >= "2026-11-28", stage);
   }
+});
+
+test("a saved role where you know someone asks them about a referral first, and plain Apply without one", () => {
+  const step = suggestedStep("saved", "2026-11-28", [], "Sam from uni");
+  assert.ok(step?.next_action.startsWith("Ask Sam from uni about a referral"));
+  assert.equal(step?.next_action_on, "2026-12-01");
+  assert.equal(suggestedStep("saved", "2026-11-28", [])?.next_action, "Apply");
+  assert.equal(suggestedStep("saved", "2026-11-28", [], "  ")?.next_action, "Apply");
+  assert.equal(suggestedStep("saved", "2026-11-28", [], null)?.next_action, "Apply");
+});
+
+test("a contact changes only a saved role's step", () => {
+  assert.equal(suggestedStep("applied", "2026-11-28", [], "Sam from uni")?.next_action, "Follow up if no reply");
+  assert.equal(suggestedStep("offer", "2026-11-28", [], "Sam from uni")?.next_action, "Reply to the offer");
+});
+
+test("a step that asked for a referral is told apart from others, and employers match in any case", () => {
+  assert.ok(askedForReferral("Ask Sam from uni about a referral"));
+  assert.ok(!askedForReferral("Apply"));
+  assert.ok(!askedForReferral(""));
+  assert.equal(employerKey("  Example Ltd "), employerKey("example ltd"));
 });

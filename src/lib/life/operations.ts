@@ -1,8 +1,9 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { reportCaught } from "../errors/report-caught";
 import { afterTaking, cooksToLog, eatenBeforeCooked, takenFromStock, type CookedNote } from "./cooked";
-import { INGREDIENTS, isSainsburysProduct, type Unit } from "./ingredients";
+import { INGREDIENTS, isSainsburysProduct, type PackUnit } from "./ingredients";
 import { lowestKg } from "./gym/program";
 import { lifeMinutes, loadLife } from "./load";
 import { SPLIT, type Slot } from "./nutrition";
@@ -60,7 +61,7 @@ import { roundAgain, weekCost, withoutRound, type Kitchen } from "./combo";
 import { varietyFor } from "./variety";
 import type { Tag } from "./allergens";
 import { syncLifeMirror, syncLifeMirrorQuietly } from "./calendar-sync";
-import { addDays } from "../dates/week";
+import { addDays, isDay, weekdayIndex } from "../dates/week";
 import { fineUntilProblem } from "./leftovers";
 
 // Every change Life makes, shared by the pages' actions and the Claude connector.
@@ -96,6 +97,7 @@ async function run<T extends object>(fn: () => Promise<T>, calendar = false): Pr
     if (calendar) after(syncLifeMirrorQuietly);
     return out;
   } catch (e) {
+    await reportCaught(e, { route: "/life", context: "life change" }, [store.LifeError]);
     return {
       error:
         e instanceof store.LifeError
@@ -141,6 +143,20 @@ export function logWeight(day: string, kg: number | null): Promise<Result> {
     const s = await state();
     if (kg !== null && !s.profile.goal.startedOn)
       await store.saveProfile({ ...s.profile, goal: { ...s.profile.goal, startedOn: day } });
+    return {};
+  });
+}
+
+/**
+ * Takes a lighter week starting on the Monday of `day`'s week, or (null) takes it
+ * back. Reads the profile fresh, so nothing else in it changes.
+ */
+export function setLighterWeek(day: string | null): Promise<Result> {
+  return run(async () => {
+    if (day !== null && !isDay(day)) fail(`No such day '${day}'.`);
+    const s = await state();
+    const monday = day === null ? null : addDays(day, -weekdayIndex(day));
+    await store.saveProfile({ ...s.profile, gym: { ...s.profile.gym, lighterWeek: monday } });
     return {};
   });
 }
@@ -1020,7 +1036,7 @@ export function saveProduct(input: {
   url: string;
   name: string;
   packQty: number;
-  packUnit: Unit;
+  packUnit: PackUnit;
   pence: number | null;
   checked: Tag[];
   /** The link of the product being edited; none for a new size. */

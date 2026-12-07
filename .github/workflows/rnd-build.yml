@@ -133,7 +133,7 @@ jobs:
         run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Build the proposal and open a pull request
         id: build
-        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         env:
           # The owner's claude.ai connectors (the Portal's own data among them) never load here.
           ENABLE_CLAUDEAI_MCP_SERVERS: "false"

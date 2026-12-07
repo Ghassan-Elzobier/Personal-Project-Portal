@@ -1,7 +1,8 @@
 import "server-only";
 import { rpcAsCaller } from "../supabase/caller";
 import type { Tag } from "./allergens";
-import type { Unit } from "./ingredients";
+import { INGREDIENTS, type PackUnit } from "./ingredients";
+import { savedPack } from "./pack";
 import type { Slot } from "./nutrition";
 import type { WeekPlan } from "./planner";
 import { withPacks, type Product, type StockRow } from "./shopping";
@@ -71,15 +72,21 @@ export async function readLife(since: string): Promise<LifeRaw> {
     })),
     lastHad: (raw.last_had as Record<string, string>) ?? {},
     stock: stockRows(list("stock"), raw.packs === undefined ? null : list("packs")),
-    products: list("products").map((p) => ({
-      item: String(p.item),
-      url: String(p.url),
-      name: String(p.name),
-      packQty: Number(p.pack_qty),
-      packUnit: p.pack_unit as Unit,
-      pence: n(p.pence),
-      checked: (p.checked as Tag[]) ?? [],
-    })),
+    products: list("products").map((p) => {
+      const item = INGREDIENTS.get(String(p.item));
+      const saved = { url: String(p.url), packQty: Number(p.pack_qty), packUnit: p.pack_unit as PackUnit };
+      // Garlic saved as its link's count in cloves ("x4" as 4) is counted as the bulbs it is.
+      const pack = item ? savedPack(item, saved) : { qty: saved.packQty, unit: saved.packUnit };
+      return {
+        item: String(p.item),
+        url: saved.url,
+        name: String(p.name),
+        packQty: pack.qty,
+        packUnit: pack.unit,
+        pence: n(p.pence),
+        checked: (p.checked as Tag[]) ?? [],
+      };
+    }),
     sessions: list("sessions").map((s) => ({
       day: String(s.day),
       workout: String(s.workout),

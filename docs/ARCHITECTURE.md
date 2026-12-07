@@ -47,6 +47,10 @@ src/app (pages, server actions, routes)        src/lib/connector (Claude MCP ser
 - **Errors are tracked in production.** `src/instrumentation.ts` (server errors),
   `src/instrumentation-client.ts` and `app/error.tsx` (browser errors, through
   `/api/errors`) and the connector's tool handler all report to `src/lib/errors`.
+  So do the catch-alls that turn an error into a message for the owner (Life's
+  changes and reads, Money's read, the portal's `fail()`), through `reportCaught`
+  (`errors/report-caught.ts`): an error they catch never reaches Next, so it is
+  reported by hand, after the reply, unless it is the domain's own expected error.
   It maps stack frames back to source lines (`symbolicate.ts`, with the build's
   source maps read from disk), scrubs anything that could be personal, groups
   occurrences by fingerprint, and stores each one with its device and breadcrumbs

@@ -22,9 +22,9 @@ import {
   type StoredEvidence,
   type UnitFact,
 } from "./match";
-import { isLive, needsNextStep } from "./next-step";
+import { employerKey, isLive, needsNextStep } from "./next-step";
 import { rhythmLine, searchRhythm, sentThisWeek, type Rhythm } from "./rhythm";
-import { listEvidence, listPostings, listSources, type JobRow, type JobSource } from "./store";
+import { listContacts, listEvidence, listPostings, listSources, type JobRow, type JobSource } from "./store";
 
 // Everything the job pages and the Today hub show, worked out from the roles on file,
 // your study progress and evidence you added.
@@ -66,6 +66,8 @@ export type RoleView = JobRow & {
   fresh: boolean;
   /** The same role listed for other places, folded into this row. */
   alsoIn: string[];
+  /** Who the owner knows at this employer, in their own words; null when nobody. */
+  contact: string | null;
 };
 
 const TIER_ORDER: Record<string, number> = { london: 0, remote: 1, uk: 2, unknown: 3, abroad: 4 };
@@ -111,11 +113,11 @@ export type JobBoard = {
 
 /** The overview may be a promise still loading: the board's own reads start without waiting for it. */
 export async function loadJobBoard(study?: StudyOverview | Promise<StudyOverview>): Promise<JobBoard> {
-  const { overview, rows, sources, evidence } = await readBoard(study ?? loadStudy(), {
-    postings: listPostings,
-    sources: listSources,
-    evidence: listEvidence,
-  });
+  const [{ overview, rows, sources, evidence }, contactRows] = await Promise.all([
+    readBoard(study ?? loadStudy(), { postings: listPostings, sources: listSources, evidence: listEvidence }),
+    listContacts(),
+  ]);
+  const contacts = new Map(contactRows.map((c) => [c.employer, c.note]));
   const units = unitFacts(overview);
   const standings = buildStandings(units, evidence);
 
@@ -144,6 +146,7 @@ export async function loadJobBoard(study?: StudyOverview | Promise<StudyOverview
           target: isTarget(row, fit),
           fresh: row.stage === "new" && row.interest === null && !row.closed_at,
           alsoIn: others,
+          contact: contacts.get(employerKey(row.company)) ?? null,
         };
       });
     })

@@ -1,6 +1,7 @@
 import "server-only";
 import { timeZone } from "../config/env";
 import { now } from "../dates/clock";
+import { reportCaught } from "../errors/report-caught";
 import { addDays, dateIn } from "../dates/week";
 import { budgetView, mondayOf, monthStart, parseBudget, type BudgetData, type BudgetView } from "./budget";
 import { checkIn, type CheckIn } from "./checkin";
@@ -51,6 +52,7 @@ export async function loadMoney(): Promise<(MoneyPage & { error?: undefined }) |
       today,
     };
   } catch (e) {
+    await reportCaught(e, { route: "/life/money", context: "money read" }, [MoneyStoreError]);
     return { error: e instanceof MoneyStoreError ? e.message : "Money could not be read. Try again in a minute." };
   }
 }

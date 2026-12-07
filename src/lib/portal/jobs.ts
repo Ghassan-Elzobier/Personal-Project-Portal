@@ -337,6 +337,22 @@ export async function setTracking(gid: string, patch: TrackingPatch): Promise<Op
   }
 }
 
+/**
+ * Who the owner knows at an employer: one short note, shown on every role there. An
+ * empty note removes it. It stays private to the owner; no mentor view reads it.
+ */
+export async function setContact(company: string, note: string): Promise<OpResult> {
+  if (!company.trim()) return { error: "That role has no employer." };
+  if (note.trim().length > 200) return { error: "Keep it under 200 characters." };
+  try {
+    await store.setContact(company, note.trim());
+    refreshPages();
+    return {};
+  } catch (err) {
+    return fail(err, "Could not save that.");
+  }
+}
+
 /** A role from anywhere: a recruiter's message, a referral, or a site with no feed. */
 export async function addRoleByHand(input: {
   title: string;
