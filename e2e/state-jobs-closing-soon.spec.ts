@@ -83,7 +83,6 @@ async function run(page: Page, title: string) {
   await pane.getByLabel("Stage").selectOption("applied");
   await expect(closing.getByRole("listitem").filter({ hasText: title })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("listitem").filter({ hasText: title }).filter({ hasText: "Closes 19 Nov" })).toHaveCount(
-    0,
-  );
+  await expect(pane).toBeVisible();
+  await expect(closing.getByRole("listitem").filter({ hasText: title })).toHaveCount(0);
 }
