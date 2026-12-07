@@ -8,7 +8,7 @@ import { addDays } from "@/lib/dates/week";
 import { allTasks, attempt, today, type TaskView } from "@/lib/portal/data";
 import { groupBySection, projectStats, type ProjectStats } from "@/lib/tasks/model";
 import { panelFor } from "@/lib/study/load";
-import { listComments, listSections, studySnapshot } from "@/lib/tasks/native";
+import { listComments, listSections, studySnapshot } from "@/lib/tasks/tracker";
 import { formatHours } from "@/lib/tasks/session-log";
 import { ErrorNote, PageHeader } from "@/components/ui";
 import { StudyPanel } from "../study/study-panel";

@@ -193,14 +193,15 @@ export async function saveProduct(input: {
   packUnit: PackUnit;
   pence: number | null;
   checked: Tag[];
+  wasUrl?: string | null;
 }) {
   await requireOwner();
   return ops.saveProduct(input);
 }
 
-export async function removeProduct(item: string) {
+export async function removeProduct(item: string, url: string) {
   await requireOwner();
-  return ops.removeProduct(item);
+  return ops.removeProduct(item, url);
 }
 
 export async function logSet(input: {

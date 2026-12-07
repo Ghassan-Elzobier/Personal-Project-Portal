@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { toast } from "@/components/toaster";
-import { ToggleChip } from "@/components/ui";
+import { Chip, ToggleChip } from "@/components/ui";
 import { shortDate } from "@/lib/dates/week";
 import { BANDS, type RequirementView, type SkillStatus } from "@/lib/jobs/match";
 import type { RoleView } from "@/lib/jobs/load";
-import { askedForReferral, isLive, suggestedStep } from "@/lib/jobs/next-step";
+import { askedForReferral, closesLabel, isLive, postedLabel, suggestedStep } from "@/lib/jobs/next-step";
 import { LEVELS } from "@/lib/jobs/skills";
 import { editRoleDetails, readRoleAdvert, setContact, setTracking } from "./actions";
 
@@ -212,6 +212,8 @@ export function RolePane({
   const [notes, setNotes] = useState(role.notes);
   const [contact, setContactNote] = useState(role.contact ?? "");
   const [editing, setEditing] = useState(false);
+  const closes = role.closed_at ? null : closesLabel(role.details.closesOn, today);
+  const posted = postedLabel(role.posted_on, today);
   // A feed rewrites its own roles on every read, so only a role added by hand can be edited.
   const editable = role.source_kind === "manual";
 
@@ -297,6 +299,8 @@ export function RolePane({
           {role.closed_at && (
             <span className="text-coral">No longer listed since {shortDate(role.closed_at.slice(0, 10))}</span>
           )}
+          {closes && <Chip tone={closes.soon ? "sand" : "quiet"}>{closes.text}</Chip>}
+          {posted && <span className="text-muted">{posted}</span>}
           {role.legacy_rating !== null && (
             <span className="text-muted">Rated {role.legacy_rating} in your old sheet</span>
           )}

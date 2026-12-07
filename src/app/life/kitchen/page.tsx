@@ -20,6 +20,7 @@ import {
   soonToUse,
   spareUntil,
   type ListLine,
+  type Product,
 } from "@/lib/life/shopping";
 import { cupboardRows } from "@/lib/life/kitchen-read";
 import { cookedIds, deliveryList, freezeToday, tripLists, weekView, type WeekView } from "@/lib/life/state";
@@ -30,7 +31,7 @@ import Link from "next/link";
 import { eligible, sessionDates } from "@/lib/life/suggest";
 import { ErrorNote, Tabs } from "@/components/ui";
 import { clock, dayLabel, LifeHeader, weekdayShort, weekRange } from "../parts";
-import { CupboardView, DoneTrips, FridgeView, ShopView, type ShopLine } from "./views";
+import { CupboardView, DoneTrips, FridgeView, ShopView, type SavedProduct, type ShopLine } from "./views";
 
 export const metadata: Metadata = { title: "Kitchen" };
 export const dynamic = "force-dynamic";
@@ -260,23 +261,24 @@ function shopLine(s: S, l: ListLine, boughtOn: string): ShopLine {
     aisle: l.item.aisle,
     need: amount(l.item, l.need),
     have: l.have > 0 ? amount(l.item, l.have) : null,
-    packs: l.packs,
+    packs: l.buys[0]?.packs ?? l.packs,
     pack: packLabel(l.packQty, l.packUnit),
+    also: l.buys.slice(1).map((b) => ({
+      name: b.product?.name ?? `${l.item.name} ${packLabel(b.packQty, b.packUnit)}`,
+      packs: b.packs,
+      pack: packLabel(b.packQty, b.packUnit),
+      link: b.link,
+    })),
     pence: l.pence,
     price: money(l.pence),
     estimate: l.priced === "estimate",
     spare: spareNote(s, l, boughtOn),
     link: l.link,
-    product: l.product
-      ? {
-          name: l.product.name,
-          url: l.product.url,
-          packQty: l.product.packQty,
-          packUnit: l.product.packUnit,
-          pence: l.product.pence,
-          checked: l.product.checked,
-        }
-      : null,
+    product: l.product ? savedProduct(l.product) : null,
+    saved: s.products
+      .filter((p) => p.item === l.item.key)
+      .sort((a, b) => b.packQty - a.packQty || a.url.localeCompare(b.url))
+      .map(savedProduct),
     checks: l.checks.map((t) => ({ tag: t, label: TAG_LABELS[t] })),
     allChecks: labelTags(s.profile.food, l.item.watch, l.item.compound).map((t) => ({ tag: t, label: TAG_LABELS[t] })),
     freeze: l.freezeOnArrival,
@@ -286,6 +288,19 @@ function shopLine(s: S, l: ListLine, boughtOn: string): ShopLine {
     defaultPack: { qty: l.item.pack.qty, unit: l.item.pack.unit },
     units: packUnits(l.item),
     packCheck: packCheck(l),
+  };
+}
+
+/** A saved product as the Shop tab shows and edits it. */
+function savedProduct(p: Product): SavedProduct {
+  return {
+    name: p.name,
+    url: p.url,
+    packQty: p.packQty,
+    packUnit: p.packUnit,
+    pack: packLabel(p.packQty, p.packUnit),
+    pence: p.pence,
+    checked: p.checked,
   };
 }
 
