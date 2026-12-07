@@ -35,6 +35,7 @@ import * as lifeOps from "../portal/life";
 import { TUTOR_TOOLS } from "../tutor/connector";
 import { CLIENT_INSTRUCTIONS, CLIENT_TOOLS } from "../clients/connector";
 import { WORK_INSTRUCTIONS, WORK_TOOLS } from "../work/connector";
+import { JOBS_INSTRUCTIONS, JOBS_TOOLS } from "./jobs";
 import { TUTOR_INSTRUCTIONS } from "../tutor/method";
 
 // The portal's tools as Claude sees them through the connector. Reads run
@@ -983,6 +984,7 @@ export const TOOLS: Tool[] = [
   ...TUTOR_TOOLS,
   ...CLIENT_TOOLS,
   ...WORK_TOOLS,
+  ...JOBS_TOOLS,
 ];
 
 export const INSTRUCTIONS = [
@@ -1000,4 +1002,5 @@ export const INSTRUCTIONS = [
   TUTOR_INSTRUCTIONS,
   CLIENT_INSTRUCTIONS,
   WORK_INSTRUCTIONS,
+  JOBS_INSTRUCTIONS,
 ].join(" ");
