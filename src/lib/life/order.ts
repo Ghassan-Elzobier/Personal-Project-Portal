@@ -15,12 +15,23 @@ export function toAdd<L extends { item: string; packs: number }>(lines: L[], tic
  * its ingredient and pack.
  */
 export function smartList(
-  lines: { item: string; packs: number; name: string; pack: string; product: { name: string } | null }[],
+  lines: {
+    item: string;
+    packs: number;
+    name: string;
+    pack: string;
+    product: { name: string } | null;
+    /** Other sizes bought besides: a line each. */
+    also?: { name: string; packs: number }[];
+  }[],
   ticked: string[],
   missing: string[],
 ): string {
   return toAdd(lines, ticked, missing)
-    .map((l) => `${l.packs} x ${l.product ? l.product.name : `${l.name} (${l.pack})`}`)
+    .flatMap((l) => [
+      `${l.packs} x ${l.product ? l.product.name : `${l.name} (${l.pack})`}`,
+      ...(l.also ?? []).map((a) => `${a.packs} x ${a.name}`),
+    ])
     .join("\n");
 }
 
