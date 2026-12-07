@@ -35,7 +35,7 @@ import { savedAs } from "../study/pace";
 import { scheduleRoadmap } from "../study/roadmap";
 import { addHours, formatHours, parseSessionForm, sessionComment, STAGES, STATUS_TYPES } from "../tasks/session-log";
 import { addDays, shortDate, weekdayIndex, zonedInstant } from "../dates/week";
-import { syncLifeMirrorQuietly } from "../life/calendar-sync";
+import { syncLifeMirrorQuietly } from "./life-calendar";
 import { reportCaught } from "../errors/report-caught";
 import { askClaude, claudeReady } from "../ai/claude";
 import { AiError, type AiCode } from "../ai/messages";

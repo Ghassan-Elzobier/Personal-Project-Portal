@@ -2,9 +2,9 @@ import "server-only";
 import { timeZone } from "../config/env";
 import { deleteMirror, googleConfigured, googleConnection, putMirror } from "../calendar/google";
 import { addDays, zonedParts } from "../dates/week";
-import { loadScheduleWeek, resolveWeek, type Mirror } from "../portal/schedule";
-import type { AgendaItem } from "./agenda";
-import { lifeToday, loadLife } from "./load";
+import { loadScheduleWeek, resolveWeek, type Mirror } from "./schedule";
+import type { AgendaItem } from "../life/agenda";
+import { lifeToday, loadLife } from "../life/load";
 import { now as clockNow } from "@/lib/dates/clock";
 
 // Keeps a copy of the Life plan in Google Calendar for the next two weeks, so the

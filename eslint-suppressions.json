@@ -18,15 +18,5 @@
     "no-restricted-imports": {
       "count": 1
     }
-  },
-  "src/lib/life/calendar-sync.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/lib/study/load.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
   }
 }

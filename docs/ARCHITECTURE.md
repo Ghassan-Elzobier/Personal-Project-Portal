@@ -93,8 +93,6 @@ Rules that follow, enforced where a tool can:
 
 From `npm run health`, the structural items in the queue:
 
-- `study/load.ts` and `life/calendar-sync.ts` import from `portal`. Move the shared
-  pieces down into their domains.
 - Three pages import `tasks/native` directly (`/`, `/study`, `/tasks`), for reads the
   Asana backend does not offer. Add them to the tracker interface or move them
   behind `portal`.

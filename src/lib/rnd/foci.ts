@@ -195,7 +195,7 @@ export const FOCI: Focus[] = [
       "What should the owner be able to do just by asking Claude, and do the connector's tools let a model do it well?",
     paths: [
       "src/lib/connector",
-      "src/lib/life/connector.ts",
+      "src/lib/connector/life.ts",
       "src/lib/money/connector.ts",
       "src/lib/tutor/connector.ts",
       "src/lib/portal/operations.ts",

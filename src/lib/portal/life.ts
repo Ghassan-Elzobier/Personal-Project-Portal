@@ -2,14 +2,14 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { reportCaught } from "../errors/report-caught";
-import { afterTaking, cooksToLog, eatenBeforeCooked, takenFromStock, type CookedNote } from "./cooked";
-import { INGREDIENTS, isSainsburysProduct, type PackUnit } from "./ingredients";
-import { lowestKg } from "./gym/program";
-import { lifeMinutes, loadLife } from "./load";
-import { SPLIT, type Slot } from "./nutrition";
-import { otherMeal, type OtherSize } from "./other-meal";
-import { packProblem } from "./pack";
-import { parseProfile, plannerRoutine, type LifeProfile } from "./profile";
+import { afterTaking, cooksToLog, eatenBeforeCooked, takenFromStock, type CookedNote } from "../life/cooked";
+import { INGREDIENTS, isSainsburysProduct, type PackUnit } from "../life/ingredients";
+import { lowestKg } from "../life/gym/program";
+import { lifeMinutes, loadLife } from "../life/load";
+import { SPLIT, type Slot } from "../life/nutrition";
+import { otherMeal, type OtherSize } from "../life/other-meal";
+import { packProblem } from "../life/pack";
+import { parseProfile, plannerRoutine, type LifeProfile } from "../life/profile";
 import {
   cookScale,
   sizeCooks,
@@ -19,9 +19,9 @@ import {
   type ShopVia,
   type WeekMode,
   type WeekPlan,
-} from "./planner";
-import { recipe } from "./recipes";
-import { moveSaid, moveShop as shopMoveIn, undoMove } from "./shop-move";
+} from "../life/planner";
+import { recipe } from "../life/recipes";
+import { moveSaid, moveShop as shopMoveIn, undoMove } from "../life/shop-move";
 import {
   buildList,
   cookUse,
@@ -38,8 +38,8 @@ import {
   weekNeeds,
   type Product,
   type StockRow,
-} from "./shopping";
-import { countDown, countedDelivery, markByHand, putBack, stapleUse, staplesAhead } from "./staples-count";
+} from "../life/shopping";
+import { countDown, countedDelivery, markByHand, putBack, stapleUse, staplesAhead } from "../life/staples-count";
 import {
   cookBatches,
   cookedIds,
@@ -54,15 +54,15 @@ import {
   weekView,
   type LifeState,
   type WeekView,
-} from "./state";
-import * as store from "./store";
-import { dinnersLeft, spareToUse, suggestPlan } from "./suggest";
-import { roundAgain, weekCost, withoutRound, type Kitchen } from "./combo";
-import { varietyFor } from "./variety";
-import type { Tag } from "./allergens";
-import { syncLifeMirror, syncLifeMirrorQuietly } from "./calendar-sync";
+} from "../life/state";
+import * as store from "../life/store";
+import { dinnersLeft, spareToUse, suggestPlan } from "../life/suggest";
+import { roundAgain, weekCost, withoutRound, type Kitchen } from "../life/combo";
+import { varietyFor } from "../life/variety";
+import type { Tag } from "../life/allergens";
+import { syncLifeMirror, syncLifeMirrorQuietly } from "./life-calendar";
 import { addDays, isDay, weekdayIndex } from "../dates/week";
-import { fineUntilProblem } from "./leftovers";
+import { fineUntilProblem } from "../life/leftovers";
 
 // Every change Life makes, shared by the pages' actions and the Claude connector.
 // Each returns { error } with a message for people instead of throwing.
