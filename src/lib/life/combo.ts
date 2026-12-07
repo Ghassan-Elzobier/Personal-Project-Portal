@@ -254,7 +254,8 @@ export function searchWeeks(
   p: ComboProblem,
   opts: { start?: number[]; keep?: number } = {},
 ): { best: ComboChoice[]; cheapest: ComboChoice[] } {
-  if (process.env.DBG_SIZE) console.log('SIZE', searchSize(p), p.places.map((x) => x.session + ':' + x.dishes.length).join(' '));
+  if (process.env.DBG_SIZE)
+    console.log("SIZE", searchSize(p), p.places.map((x) => x.session + ":" + x.dishes.length).join(" "));
   const most = Math.max(2, p.places.length - 1);
   const found = search(p, most, opts.start, opts.keep ?? 6);
   return found.best.length ? found : search(p, Infinity, opts.start, opts.keep ?? 6);
