@@ -14,6 +14,8 @@
 import type { Form, Tag, Watch } from "./allergens.ts";
 
 export type Unit = "g" | "ml" | "each";
+/** What a pack can be counted in: a recipe's units, or bulbs for an ingredient counted in cloves. */
+export type PackUnit = Unit | "bulb";
 export type Aisle =
   | "Meat & fish"
   | "Dairy"
@@ -43,8 +45,13 @@ export type Ingredient = {
   unit: Unit;
   /** Grams in one, for things counted in "each". */
   each?: number;
+  /**
+   * How many it takes to make the bulb a pack is counted in, for things counted in cloves
+   * (garlic): a link's "x4" is four bulbs, not four cloves.
+   */
+  bulb?: number;
   /** What you buy, and a rough price in pence. */
-  pack: { qty: number; unit: Unit; pence: number };
+  pack: { qty: number; unit: PackUnit; pence: number };
   storage: Storage;
   /** Days a fresh pack keeps once home, unopened, for "use soon" warnings. */
   keeps?: number;
@@ -777,7 +784,10 @@ const LIST: Ingredient[] = [
     source: cofid("13-244"),
     unit: "each",
     each: 5,
-    pack: { qty: 40, unit: "each", pence: 90 },
+    // A pack of four bulbs of ten cloves. A large single bulb is saved as 1 bulb, or as
+    // its weight (about 60 g, so 12 cloves) to count it closer.
+    bulb: 10,
+    pack: { qty: 4, unit: "bulb", pence: 90 },
     storage: "cupboard",
     keeps: 28,
     freezes: false,
@@ -1471,8 +1481,9 @@ export function ingredient(key: string): Ingredient {
 }
 
 /** Grams (or ml) in a quantity of an ingredient. */
-export function toGrams(item: Ingredient, qty: number, unit: Unit = item.unit): number {
+export function toGrams(item: Ingredient, qty: number, unit: PackUnit = item.unit): number {
   if (unit === "each") return qty * (item.each ?? 0);
+  if (unit === "bulb") return qty * (item.bulb ?? 0) * (item.each ?? 0);
   return qty;
 }
 

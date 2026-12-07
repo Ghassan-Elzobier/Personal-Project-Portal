@@ -2,7 +2,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { afterTaking, cooksToLog, eatenBeforeCooked, takenFromStock, type CookedNote } from "./cooked";
-import { INGREDIENTS, isSainsburysProduct, type Unit } from "./ingredients";
+import { INGREDIENTS, isSainsburysProduct, type PackUnit } from "./ingredients";
 import { lowestKg } from "./gym/program";
 import { lifeMinutes, loadLife } from "./load";
 import { SPLIT, type Slot } from "./nutrition";
@@ -1020,7 +1020,7 @@ export function saveProduct(input: {
   url: string;
   name: string;
   packQty: number;
-  packUnit: Unit;
+  packUnit: PackUnit;
   pence: number | null;
   checked: Tag[];
 }): Promise<Result> {

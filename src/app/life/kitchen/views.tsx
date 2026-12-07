@@ -6,9 +6,9 @@ import { toast } from "@/components/toaster";
 import type { Tag } from "@/lib/life/allergens";
 import { aislesToVisit, basketProgress, pounds, toggle } from "@/lib/life/basket";
 import { FSA_ADVICE } from "@/lib/life/leftovers";
-import type { Aisle, Unit } from "@/lib/life/ingredients";
+import type { Aisle, PackUnit, Unit } from "@/lib/life/ingredients";
 import { parsePrice, smartList, toAdd } from "@/lib/life/order";
-import { packFromSlug } from "@/lib/life/pack";
+import { packFromLink } from "@/lib/life/pack";
 import {
   confirmDelivery,
   confirmTrip,
@@ -53,16 +53,23 @@ export type ShopLine = {
   estimate: boolean;
   spare: string | null;
   link: string;
-  product: { name: string; url: string; packQty: number; packUnit: Unit; pence: number | null; checked: Tag[] } | null;
+  product: {
+    name: string;
+    url: string;
+    packQty: number;
+    packUnit: PackUnit;
+    pence: number | null;
+    checked: Tag[];
+  } | null;
   checks: { tag: Tag; label: string }[];
   allChecks: { tag: string; label: string }[];
   freeze: boolean;
   firstUse: string;
   uses: string[];
   staple: boolean;
-  defaultPack: { qty: number; unit: Unit };
+  defaultPack: { qty: number; unit: PackUnit };
   /** The units a pack of it can be given in. */
-  units: Unit[];
+  units: PackUnit[];
   /** The pack size its link gives, when the saved pack disagrees with it. */
   packCheck: string | null;
 };
@@ -812,13 +819,13 @@ function ProductForm({ line, onDone }: { line: ShopLine; onDone: () => void }) {
   const [name, setName] = useState(p?.name ?? "");
   const saved = p && line.units.includes(p.packUnit) ? p : null;
   const [qty, setQty] = useState(String(saved?.packQty ?? line.defaultPack.qty));
-  const [unit, setUnit] = useState<Unit>(saved?.packUnit ?? line.defaultPack.unit);
+  const [unit, setUnit] = useState<PackUnit>(saved?.packUnit ?? line.defaultPack.unit);
   const [price, setPrice] = useState(p?.pence != null ? (p.pence / 100).toFixed(2) : "");
   const [checked, setChecked] = useState<Set<string>>(new Set(p?.checked ?? []));
   const { pending, run } = useAction();
   const fromSlug = (u: string) => {
     const slug = u.split("?")[0].split("/").pop() ?? "";
-    const pack = packFromSlug(u);
+    const pack = packFromLink(line.units, u);
     if (pack && line.units.includes(pack.unit)) {
       setQty(String(pack.qty));
       setUnit(pack.unit);
@@ -906,10 +913,10 @@ function ProductForm({ line, onDone }: { line: ShopLine; onDone: () => void }) {
         </label>
         <label className="col-span-1 block">
           <span className="field-label">Unit</span>
-          <select className="field-input" value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
+          <select className="field-input" value={unit} onChange={(e) => setUnit(e.target.value as PackUnit)}>
             {line.units.map((u) => (
               <option key={u} value={u}>
-                {u}
+                {u === "bulb" ? "bulbs" : u === "each" && line.units.includes("bulb") ? "cloves" : u}
               </option>
             ))}
           </select>

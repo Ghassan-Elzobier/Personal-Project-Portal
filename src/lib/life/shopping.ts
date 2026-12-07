@@ -15,7 +15,7 @@ import {
   toGrams,
   type Aisle,
   type Ingredient,
-  type Unit,
+  type PackUnit,
 } from "./ingredients.ts";
 import { packProblem } from "./pack.ts";
 import type { DateBefore, DroppedBefore, FrozenOnArrival, Placement, WeekPlan } from "./planner.ts";
@@ -26,7 +26,7 @@ export type Product = {
   url: string;
   name: string;
   packQty: number;
-  packUnit: Unit;
+  packUnit: PackUnit;
   pence: number | null;
   /** Allergen tags you confirmed are absent from this product's label. */
   checked: Tag[];
@@ -205,7 +205,7 @@ export type ListLine = {
   /** Packs to buy, 0 when the kitchen has enough. */
   packs: number;
   packQty: number;
-  packUnit: Unit;
+  packUnit: PackUnit;
   /** Pence for the packs, from your product's price or the typical one. */
   pence: number;
   priced: "yours" | "estimate";
@@ -221,7 +221,7 @@ export type ListLine = {
 };
 
 /** The pack a product holds, or the usual pack when it was saved in a unit the ingredient can't count in. */
-function usablePack(item: Ingredient, product: Product | null | undefined): { qty: number; unit: Unit } {
+function usablePack(item: Ingredient, product: Product | null | undefined): { qty: number; unit: PackUnit } {
   if (!product || packProblem(item, product.packQty, product.packUnit)) return item.pack;
   return { qty: product.packQty, unit: product.packUnit };
 }
@@ -456,7 +456,7 @@ export function fromFreezer(
 }
 
 /** Pack contents in the ingredient's own unit. */
-export function packInItemUnit(item: Ingredient, packQty: number, packUnit: Unit): number {
+export function packInItemUnit(item: Ingredient, packQty: number, packUnit: PackUnit): number {
   const pack = packProblem(item, packQty, packUnit) ? item.pack : { qty: packQty, unit: packUnit };
   if (pack.unit === item.unit) return pack.qty;
   return fromGrams(item, toGrams(item, pack.qty, pack.unit));
@@ -925,8 +925,9 @@ export function amount(item: Ingredient, qty: number): string {
   return `${Math.max(1, Math.round(qty))} ${unit}`;
 }
 
-export function packLabel(qty: number, unit: Unit): string {
+export function packLabel(qty: number, unit: PackUnit): string {
   if (unit === "each") return `${qty}`;
+  if (unit === "bulb") return `${qty} ${qty === 1 ? "bulb" : "bulbs"}`;
   if (qty >= 1000 && qty % 100 === 0) return `${qty / 1000} ${unit === "g" ? "kg" : "l"}`;
   return `${qty} ${unit}`;
 }

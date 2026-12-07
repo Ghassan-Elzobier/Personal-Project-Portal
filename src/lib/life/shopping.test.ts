@@ -289,3 +289,9 @@ test("with no shop after, a missing item has nowhere to go; missing twice, it mo
   );
   assert.equal(twice.trips.find((t) => t.id === "fri")!.needs[0]?.qty, 2);
 });
+
+test("with no product picked, garlic is bought in the usual pack of four bulbs, counted as 40 cloves", () => {
+  const [line] = buildList([{ item: "garlic", qty: 14, firstUse: "2026-11-16", uses: ["x"] }], [], [], NO_RULES, null);
+  assert.deepEqual({ packs: line.packs, qty: line.packQty, unit: line.packUnit }, { packs: 1, qty: 4, unit: "bulb" });
+  assert.equal(line.spare, 26);
+});
