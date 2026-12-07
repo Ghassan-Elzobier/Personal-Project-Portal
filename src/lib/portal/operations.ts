@@ -36,6 +36,7 @@ import { scheduleRoadmap } from "../study/roadmap";
 import { addHours, formatHours, parseSessionForm, sessionComment, STAGES, STATUS_TYPES } from "../tasks/session-log";
 import { addDays, shortDate, weekdayIndex, zonedInstant } from "../dates/week";
 import { syncLifeMirrorQuietly } from "../life/calendar-sync";
+import { reportCaught } from "../errors/report-caught";
 import { askClaude, claudeReady } from "../ai/claude";
 import { AiError, type AiCode } from "../ai/messages";
 import { DRAFT_PREFIX, draftsAsk, DRAFTS_PER_ASK, readDrafts } from "../study/draft-answers";
@@ -54,9 +55,11 @@ function revalidateSchedule() {
   after(syncLifeMirrorQuietly);
 }
 
-function fail(err: unknown, fallback: string): OpResult {
+/** An unexpected error is logged and reported (context: the fallback); the owner sees the fallback. */
+async function fail(err: unknown, fallback: string): Promise<OpResult> {
   if (err instanceof AsanaError || err instanceof GoogleError) return { error: err.message };
   console.error(err);
+  await reportCaught(err, { route: "/", context: fallback });
   return { error: fallback };
 }
 

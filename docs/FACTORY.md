@@ -85,8 +85,9 @@ The checks catch what someone thought to test, and production finds the rest. So
 the portal reports its own errors, and the factory turns them into fixes:
 
 1. **Capture.** In production, server errors (`src/instrumentation.ts`), browser
-   errors (`src/instrumentation-client.ts` and the error pages) and connector tools
-   that fail are reported to `src/lib/errors`. Noise is dropped: network failures,
+   errors (`src/instrumentation-client.ts` and the error pages), connector tools
+   that fail, and unexpected errors the portal's catch-alls turn into a polite
+   message (`reportCaught`) are reported to `src/lib/errors`. Noise is dropped: network failures,
    chunks from an old deployment, browser extensions, aborted requests.
 2. **Context, as Sentry gives it.** Each occurrence keeps:
    - its stack, mapped back to source lines by the build's own source maps
