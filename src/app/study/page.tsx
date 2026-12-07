@@ -10,7 +10,7 @@ import { attempt, savedPace } from "@/lib/portal/data";
 import { recentCommits } from "@/lib/study/github";
 import { loadStudy, panelFor, type PlanProgress, type StudyOverview, type UnitRow } from "@/lib/study/load";
 import { paceOn } from "@/lib/study/pace";
-import { listComments } from "@/lib/tasks/native";
+import { listComments } from "@/lib/tasks/tracker";
 import { loadUnitSessions } from "@/lib/tutor/load";
 import { practicePrompt, teachPrompt } from "@/lib/tutor/prompts";
 import { bookHref } from "@/lib/library/links";

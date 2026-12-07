@@ -95,9 +95,6 @@ From `npm run health`, the structural items in the queue:
 
 - `study/load.ts` and `life/calendar-sync.ts` import from `portal`. Move the shared
   pieces down into their domains.
-- Three pages import `tasks/native` directly (`/`, `/study`, `/tasks`), for reads the
-  Asana backend does not offer. Add them to the tracker interface or move them
-  behind `portal`.
 - Hotspots: `connector/tools.ts`, `app/schedule/week-planner.tsx` and
   `portal/operations.ts` are each over 700 lines and change often. Split them by
   feature when next touched.
