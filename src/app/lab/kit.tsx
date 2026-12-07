@@ -68,6 +68,16 @@ export const TONES: Record<Tone, { label: string; box: string; line: string; tex
 
 const ARROW_TONES: Tone[] = ["cpu", "gpu", "shader", "memory", "display", "problem", "plain"];
 
+/**
+ * The smallest a figure may be drawn, as a share of its own width: at 0.9 its
+ * smallest type (`text-3xs`, 10 px) still renders at 9 px, so on a phone the
+ * figure scrolls sideways instead of shrinking its labels into each other.
+ */
+const MIN_SCALE = 0.9;
+
+/** The narrowest a figure drawn `w` wide may render: below it, it scrolls sideways. */
+const figureMinWidth = (w: number) => Math.ceil(w * MIN_SCALE);
+
 /** A figure: scrolls sideways on a phone rather than shrinking its text away. */
 export function Figure({
   id,
@@ -76,7 +86,7 @@ export function Figure({
   label,
   caption,
   children,
-  minWidth = 720,
+  minWidth = figureMinWidth(w),
   interactive = false,
 }: {
   id: string;
