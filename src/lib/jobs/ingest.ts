@@ -38,8 +38,8 @@ const SPECIFIC_FAMILIES = new Set(["graphics", "gpu", "vision", "simulation", "x
 const TOO_GENERAL = new Set(["machine-learning", "llm"]);
 
 /** Reads one advert's text. Also used to re-read stored adverts when the rules change. */
-export function readAdvert(title: string, body: string) {
-  const { requirements, details } = extractRequirements(body);
+export function readAdvert(title: string, body: string, postedOn?: string | null) {
+  const { requirements, details } = extractRequirements(body, postedOn);
   return {
     family: familyOf(title) ?? "software",
     seniority: seniorityOf(title, body),
@@ -71,7 +71,7 @@ export function toPosting(job: RawJob, kind: string, followed: ReadonlySet<strin
   if (tier === "abroad" && !isCoreFamily(resolved)) return null;
 
   const body = job.content ? advertText(job.content) : "";
-  const read = readAdvert(job.title, body);
+  const read = readAdvert(job.title, body, job.postedOn);
 
   // Most of a general feed is nothing to do with you. A role stays if its title is in
   // your fields, or if its advert requires at least two specialist skills.
