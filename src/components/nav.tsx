@@ -9,13 +9,20 @@ import { QuickAdd } from "./quick-add";
 import { TodoQuickAdd } from "./todos";
 import { SessionPill } from "./session-timer";
 import { now } from "@/lib/dates/clock";
+import { PortalMark } from "./portal-mark";
 
 export const SPACE_COOKIE = "portal-space";
 
 function Brand() {
   return (
-    <Link href="/" className="shrink-0 text-xl font-bold text-muted transition-colors hover:text-white">
-      Ghassan<span className="text-lavender">.</span>portal
+    <Link
+      href="/"
+      className="flex shrink-0 items-center gap-1.5 text-xl font-bold text-muted transition-colors hover:text-white sm:gap-2"
+    >
+      <PortalMark />
+      <span>
+        Ghassan<span className="text-lavender">.</span>portal
+      </span>
     </Link>
   );
 }
