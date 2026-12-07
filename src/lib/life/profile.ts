@@ -6,6 +6,7 @@
 import { NO_RULES, parseRules, type FoodRules } from "./allergens.ts";
 import type { Cuisine, Kit } from "./recipes.ts";
 import { BULK, type Goal } from "./nutrition.ts";
+import { isDay } from "../dates/week.ts";
 
 /** `minutes`: the longest the session may take, for short weeknight cooks. */
 export type CookSession = { weekday: number; start: number; minutes?: number | null };
@@ -58,6 +59,8 @@ export type LifeProfile = {
     returning: boolean;
     /** Equipment the gym lacks, so exercises use their alternatives. */
     missing: string[];
+    /** The Monday of the lighter week taken last, or null. */
+    lighterWeek: string | null;
   };
   shopping: { budgetPence: number | null; deliveryWeekday: number | null };
 };
@@ -98,7 +101,15 @@ export const DEFAULT_PROFILE: LifeProfile = {
       ],
     },
   },
-  gym: { days: [0, 2, 4], start: 6 * 60 + 45, minutes: 75, benchGoalKg: null, returning: false, missing: [] },
+  gym: {
+    days: [0, 2, 4],
+    start: 6 * 60 + 45,
+    minutes: 75,
+    benchGoalKg: null,
+    returning: false,
+    missing: [],
+    lighterWeek: null,
+  },
   shopping: { budgetPence: null, deliveryWeekday: 5 },
 };
 
@@ -211,6 +222,7 @@ export function parseProfile(raw: unknown): LifeProfile {
       missing: Array.isArray(gym.missing)
         ? gym.missing.filter((m): m is string => typeof m === "string").slice(0, 20)
         : [],
+      lighterWeek: isDay(gym.lighterWeek) ? gym.lighterWeek : null,
     },
     shopping: {
       budgetPence: num(shopping.budgetPence, 0, 100_000, null),
