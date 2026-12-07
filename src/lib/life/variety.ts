@@ -11,7 +11,9 @@
 // get logged. The menu takes points off a main for what is left of its satiation
 // (`tiredOf`), in the points the week's set already trades against pounds, waste and
 // the list (combo.ts), so a varied week wins only when the variety is worth what it
-// costs. Pure, so it is tested.
+// costs. A slower memory sits beside it, halving every four weeks, for the monotony of
+// a dish that keeps coming back: without it, two cheap sets of mains can take turns
+// week about, each forgotten by the time its turn comes again. Pure, so it is tested.
 
 import { assign, type Placement } from "./planner.ts";
 import { plannerRoutine } from "./profile.ts";
@@ -20,12 +22,19 @@ import type { LifeState, MealLog } from "./state.ts";
 
 /** Satiation halves in this many days. */
 export const HALF_LIFE_DAYS = 7;
+/** The slower memory of a dish that keeps coming back halves in this many days. */
+export const LONG_HALF_LIFE_DAYS = 28;
+/** Points a portion's worth of that slower memory costs. */
+const LONG_WEIGHT = 0.1;
 
 /** A lunch or dinner had on a date. */
 export type Had = { date: string; recipe: string };
 
-/** How tired of each main you are on a day: the portions' worth of it still felt, and the last day you had it. */
-export type Variety = { dish: Record<string, number>; last: Record<string, string> };
+/**
+ * How tired of each main you are on a day: the portions' worth of it still felt, the
+ * same on the slower memory (`long`), and the last day you had it.
+ */
+export type Variety = { dish: Record<string, number>; long: Record<string, number>; last: Record<string, string> };
 
 const DAY = 86_400_000;
 const daysBetween = (a: string, b: string) =>
@@ -52,12 +61,13 @@ export function hadBefore(weeks: Placement[][], meals: MealLog[], before: string
 
 /** How tired of each main you are on `on`, from the mains had before it. */
 export function varietyOn(had: Had[], on: string): Variety {
-  const v: Variety = { dish: {}, last: {} };
+  const v: Variety = { dish: {}, long: {}, last: {} };
   for (const h of had) {
     const r = recipe(h.recipe);
     const age = daysBetween(h.date, on);
     if (!r || r.meal !== "main" || age < 1) continue;
     v.dish[r.key] = (v.dish[r.key] ?? 0) + 0.5 ** (age / HALF_LIFE_DAYS);
+    v.long[r.key] = (v.long[r.key] ?? 0) + 0.5 ** (age / LONG_HALF_LIFE_DAYS);
     const was = v.last[r.key];
     if (!was || was < h.date) v.last[r.key] = h.date;
   }
@@ -69,12 +79,13 @@ export function varietyOn(had: Had[], on: string): Variety {
  * the more of it there is (in McAlister's model, liking falls with the square of the
  * inventory past its ideal): three portions in the three days before cost about 4
  * points, as a "last had" date did before; three a week earlier, about 1.3; and three
- * every week for six weeks, over 12. A point is worth about a pound to the week's set
- * (combo.ts).
+ * every week for six weeks, over 12. The slower memory adds a tenth of a point a
+ * portion, so a dish had three times a fortnight ago still costs about three quarters
+ * of a point. A point is worth about a pound to the week's set (combo.ts).
  */
 export function tiredOf(v: Variety, r: Recipe): number {
   const felt = v.dish[r.key] ?? 0;
-  return felt * (0.6 + 0.4 * felt);
+  return felt * (0.6 + 0.4 * felt) + LONG_WEIGHT * (v.long[r.key] ?? 0);
 }
 
 /**
