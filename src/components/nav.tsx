@@ -17,9 +17,9 @@ function Brand() {
   return (
     <Link
       href="/"
-      className="flex shrink-0 items-center gap-1.5 text-xl font-bold text-muted transition-colors hover:text-white sm:gap-2"
+      className="flex shrink-0 items-center gap-1 text-xl font-bold text-muted transition-colors hover:text-white sm:gap-2"
     >
-      <PortalMark />
+      <PortalMark className="h-7 w-[21px] sm:h-8 sm:w-6" />
       <span>
         Ghassan<span className="text-lavender">.</span>portal
       </span>
@@ -30,7 +30,7 @@ function Brand() {
 function Bar({ children }: { children?: React.ReactNode }) {
   return (
     <div className="sticky top-0 z-20 w-full bg-primary/80 backdrop-blur-lg">
-      <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 c-space py-2">
+      <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 c-space py-2 sm:gap-x-4">
         <Brand />
         {children}
       </div>
