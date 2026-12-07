@@ -19,7 +19,7 @@ function Brand() {
       href="/"
       className="flex shrink-0 items-center gap-1 text-xl font-bold text-muted transition-colors hover:text-white sm:gap-2"
     >
-      <PortalMark className="h-7 w-[21px] sm:h-8 sm:w-6" />
+      <PortalMark className="h-7 w-5.25 sm:h-8 sm:w-6" />
       <span>
         Ghassan<span className="text-lavender">.</span>portal
       </span>
