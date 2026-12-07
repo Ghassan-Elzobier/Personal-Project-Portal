@@ -5,7 +5,7 @@ import { familyName } from "@/lib/jobs/classify";
 import type { JobBoard, RoleView } from "@/lib/jobs/load";
 import { rhythmLine, type Rhythm } from "@/lib/jobs/rhythm";
 import { BANDS, type Band, type MarketRow, type SkillStatus, type Standing } from "@/lib/jobs/match";
-import { needsNextStep } from "@/lib/jobs/next-step";
+import { closesLabel, closingSoon, needsNextStep } from "@/lib/jobs/next-step";
 import { LEVELS, SKILLS } from "@/lib/jobs/skills";
 import { AddRoleForm, AddSourceForm, CopySummary, EvidenceForm, RemoveEvidenceButton, SourceButtons } from "./controls";
 
@@ -50,7 +50,8 @@ function placeLabel(role: RoleView): string {
   return `${role.location || TIER_NAMES[role.location_tier]}${extra}`;
 }
 
-function RoleRow({ role, filters }: { role: RoleView; filters: Filters }) {
+function RoleRow({ role, filters, today }: { role: RoleView; filters: Filters; today: string }) {
+  const closes = role.closed_at ? null : closesLabel(role.details.closesOn, today);
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3">
       <div className="min-w-56 flex-1">
@@ -88,6 +89,7 @@ function RoleRow({ role, filters }: { role: RoleView; filters: Filters }) {
         {role.contact && <Chip tone="lilac">You know someone</Chip>}
         {SENIOR.has(role.seniority) && <Chip>{role.seniority === "lead" ? "Lead level" : "Senior"}</Chip>}
         {role.closed_at && <Chip tone="coral">No longer listed</Chip>}
+        {closes && <Chip tone={closes.soon ? "sand" : "quiet"}>{closes.text}</Chip>}
         <BandChip band={role.fit.band} />
       </div>
     </li>
@@ -102,12 +104,14 @@ function RoleSection({
   roles,
   filters,
   open,
+  today,
 }: {
   title: string;
   note?: string;
   roles: RoleView[];
   filters: Filters;
   open: boolean;
+  today: string;
 }) {
   if (!roles.length) return null;
   const shown = roles.slice(0, SECTION_LIMIT);
@@ -120,7 +124,7 @@ function RoleSection({
       {note && <p className="mt-2 text-sm text-muted">{note}</p>}
       <ul className="divide-y divide-white/5">
         {shown.map((role) => (
-          <RoleRow key={role.gid} role={role} filters={filters} />
+          <RoleRow key={role.gid} role={role} filters={filters} today={today} />
         ))}
       </ul>
       {roles.length > shown.length && (
@@ -190,6 +194,7 @@ export function RolesView({ board, filters }: { board: JobBoard; filters: Filter
 
       {!roles.length && <Empty>No roles match these filters. Try another place or field.</Empty>}
       <RoleSection
+        today={board.today}
         title="Your shortlist"
         note="Roles you marked or are tracking."
         roles={shortlist}
@@ -197,6 +202,7 @@ export function RolesView({ board, filters }: { board: JobBoard; filters: Filter
         open
       />
       <RoleSection
+        today={board.today}
         title="Closest to you"
         note="Everything these require is either something you can show or coming in your plan."
         roles={bands("ready", "by_date")}
@@ -204,6 +210,7 @@ export function RolesView({ board, filters }: { board: JobBoard; filters: Filter
         open
       />
       <RoleSection
+        today={board.today}
         title="One gap"
         note="One requirement is outside your plan. Often worth a look anyway: adverts ask for more than they need."
         roles={bands("one_gap")}
@@ -211,12 +218,14 @@ export function RolesView({ board, filters }: { board: JobBoard; filters: Filter
         open
       />
       <RoleSection
+        today={board.today}
         title="Stretch"
         roles={bands("stretch")}
         filters={filters}
         open={!bands("ready", "by_date", "one_gap").length}
       />
       <RoleSection
+        today={board.today}
         title="Too little to judge"
         note="Too few skills on your list were found in these to say how close you are. They may still be worth reading."
         roles={bands("unread")}
@@ -575,11 +584,35 @@ export function ApplicationsView({ board, filters }: { board: JobBoard; filters:
   const link = (r: RoleView) => query(filters, { role: r.gid });
   // In progress, and nothing will bring them back to mind: no next action, or no date for it.
   const unplanned = needsNextStep(board.roles);
+  // Wanted, not applied for, and closing within the week.
+  const closing = closingSoon(board.roles, board.today);
   const stageName = (stage: string) => STAGE_NAMES.find(([key]) => key === stage)?.[1] ?? stage;
 
   return (
     <div className="space-y-8">
       <SearchRhythm rhythm={board.rhythm} />
+
+      {closing.length > 0 && (
+        <section aria-labelledby="closing-title" className="space-y-2">
+          <SectionTitle>
+            <span id="closing-title">Closing soon</span>
+          </SectionTitle>
+          <p className="text-sm text-muted">
+            Roles you saved or want that close within a week, and you haven&apos;t applied for yet.
+          </p>
+          <ul className="divide-y divide-white/5 text-sm">
+            {closing.map((r) => (
+              <li key={r.gid} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
+                <Link href={link(r)} scroll={false} className="hover:underline">
+                  {r.title}
+                  <span className="text-muted">, {r.company}</span>
+                </Link>
+                <span className="text-sand">{closesLabel(r.details.closesOn, board.today)?.text}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {unplanned.length > 0 && (
         <section aria-labelledby="unplanned-title" className="space-y-2">

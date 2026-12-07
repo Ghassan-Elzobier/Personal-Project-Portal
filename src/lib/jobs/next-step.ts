@@ -100,3 +100,42 @@ export function suggestedStep(
       return null;
   }
 }
+
+/** How many days ahead a closing role counts as closing soon. */
+export const CLOSING_SOON_DAYS = 7;
+
+type Closing = {
+  stage: string;
+  interest: number | null;
+  closed_at: string | null;
+  details: { closesOn?: string };
+};
+
+/**
+ * The roles the owner wants and hasn't applied for that close within `days`: saved, or
+ * new and marked Want (interest 2) or above, still listed, closing today or later.
+ * Soonest first, so the one about to go is on top.
+ */
+export function closingSoon<T extends Closing>(roles: T[], today: string, days = CLOSING_SOON_DAYS): T[] {
+  const last = addDays(today, days);
+  return roles
+    .filter((r) => {
+      const on = r.details.closesOn;
+      const wanted = r.stage === "saved" || (r.stage === "new" && (r.interest ?? 0) >= 2);
+      return wanted && r.closed_at === null && !!on && on >= today && on <= last;
+    })
+    .sort((a, b) => a.details.closesOn!.localeCompare(b.details.closesOn!));
+}
+
+/** "Closes 30 Nov", and whether that is within the week, for a role still open; null once the day has passed. */
+export function closesLabel(closesOn: string | undefined, today: string): { text: string; soon: boolean } | null {
+  if (!closesOn || closesOn < today) return null;
+  return { text: `Closes ${shortDate(closesOn)}`, soon: closesOn <= addDays(today, CLOSING_SOON_DAYS) };
+}
+
+/** "Posted today", "Posted yesterday", "Posted 3 days ago", from the date the feed gave. */
+export function postedLabel(postedOn: string | null, today: string): string | null {
+  if (!postedOn || postedOn > today) return null;
+  const days = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${postedOn}T12:00:00Z`)) / 86_400_000);
+  return days === 0 ? "Posted today" : days === 1 ? "Posted yesterday" : `Posted ${days} days ago`;
+}

@@ -5,6 +5,9 @@ import type { Roadmap } from "@/lib/study/load";
 import { BandChip } from "./views";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** "Thu", for a closing day within the week. */
+const weekday = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
 
 /** Studying, the market and the job hunt, side by side, so each explains the others. */
 export function HubCard({ hub, roadmap, today }: { hub: Hub; roadmap: Roadmap; today: string }) {
@@ -115,6 +118,23 @@ export function HubCard({ hub, roadmap, today }: { hub: Hub; roadmap: Roadmap; t
           {`. ${hub.active} in progress.`}
         </p>
         <p className="text-sm text-body tabular-nums">Sent this week: {hub.sentThisWeek}</p>
+        {hub.closing.length > 0 && (
+          <ul className="space-y-1 text-sm">
+            {hub.closing.slice(0, 2).map((r) => (
+              <li key={r.gid}>
+                <Link
+                  href={`/jobs?view=applications&role=${r.gid}`}
+                  className="text-sand underline-offset-2 hover:underline"
+                >
+                  Closes {weekday(r.details.closesOn as string)}
+                </Link>
+                <span className="text-muted">
+                  : {r.title}, {r.company}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         {due.length > 0 ? (
           <ul className="space-y-1 text-sm">
             {due.slice(0, 2).map((a) => (

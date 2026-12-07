@@ -383,6 +383,8 @@ export async function addRoleByHand(input: {
         url: input.url.trim() || null,
         salary: input.salary?.trim().slice(0, 200) || null,
         ...read,
+        // A closing date the owner gave stands over one the rules read.
+        details: closesOn ? { ...read.details, closesOn } : read.details,
         body,
       },
       step ?? {},
