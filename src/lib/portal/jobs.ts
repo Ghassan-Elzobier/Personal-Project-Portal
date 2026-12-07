@@ -9,7 +9,7 @@ import { advertAsk, readAdvertAnswer, type AdvertReading } from "../jobs/ai-read
 import { CLAUDE_READ_VERSION, needsClaude, readRequirementsAnswer, requirementsAsk } from "../jobs/ai-requirements";
 import { boardOf, careersAsk, careersJobs, pageLinks, readCareersAnswer } from "../jobs/careers-read";
 import { familyOf, locationTier } from "../jobs/classify";
-import { advertText, EXTRACT_VERSION, seniorityOf, type Requirement } from "../jobs/extract";
+import { advertText, EXTRACT_VERSION, seniorityOf, type Details, type Requirement } from "../jobs/extract";
 import { FEED_KINDS, parseBoardLink, readFeed, type FeedRead } from "../jobs/feeds";
 import { followedNames, readAdvert, toPosting } from "../jobs/ingest";
 import { fetchJobPage, PageError, pageText, type PageReason } from "../jobs/job-page";
@@ -226,7 +226,8 @@ export async function readRoleAdvert(gid: string): Promise<OpResult & { found?: 
       family: role.source_kind === "rse" && read.family === "software" ? "research" : read.family,
       seniority: read.seniority,
       requirements: read.requirements,
-      details: read.details,
+      // A closing day already on the role (typed when it was added) stands; else the page's own data, else the rules'.
+      details: keepClosing(read.details, role.details.closesOn ?? (data?.closesOn || undefined)),
       extract_version: read.extract_version,
     });
     refreshPages();
@@ -245,9 +246,13 @@ export async function readRoleAdvert(gid: string): Promise<OpResult & { found?: 
 
 /** When the reading rules improve, old adverts get the benefit without any new requests. */
 async function rereadOldAdverts() {
+  let closing: Map<string, string | undefined> | null = null;
   for (let round = 0; round < 20; round++) {
     const stale = await store.staleExtractions(EXTRACT_VERSION);
     if (!stale.length) return;
+    // The re-read rebuilds each role's details, so a closing day typed for a role is carried over.
+    closing ??= new Map((await store.listPostings()).map((r) => [r.gid, r.details.closesOn]));
+    const kept = closing;
     await store.setExtractions(
       stale.map((row) => {
         const { family, seniority, requirements, details, extract_version } = readAdvert(row.title, row.body);
@@ -256,12 +261,17 @@ async function rereadOldAdverts() {
           family: row.source_kind === "rse" && family === "software" ? "research" : family,
           seniority,
           requirements,
-          details,
+          details: keepClosing(details, kept.get(row.gid)),
           extract_version,
         };
       }),
     );
   }
+}
+
+/** A role's details with the closing day it already had, when it had one. */
+function keepClosing(details: Details, closesOn: string | undefined): Details {
+  return closesOn ? { ...details, closesOn } : details;
 }
 
 /** Adds an employer from a job link if it has a feed, and otherwise as a page to check by hand. */
