@@ -282,6 +282,9 @@ function shopLine(s: S, l: ListLine, boughtOn: string): ShopLine {
     checks: l.checks.map((t) => ({ tag: t, label: TAG_LABELS[t] })),
     allChecks: labelTags(s.profile.food, l.item.watch, l.item.compound).map((t) => ({ tag: t, label: TAG_LABELS[t] })),
     freeze: l.freezeOnArrival,
+    freezePart: l.freezePart
+      ? { amount: amount(l.item, l.freezePart.qty), for: dayLabel(l.freezePart.for, s.today) }
+      : null,
     firstUse: dayLabel(l.firstUse, s.today),
     uses: l.uses,
     staple: Boolean(l.item.staple),

@@ -76,6 +76,8 @@ export type ShopLine = {
   checks: { tag: Tag; label: string }[];
   allChecks: { tag: string; label: string }[];
   freeze: boolean;
+  /** Part of it to freeze on arrival, for a use past its fridge life. */
+  freezePart: { amount: string; for: string } | null;
   firstUse: string;
   uses: string[];
   staple: boolean;
@@ -520,6 +522,11 @@ export function ShopView({
                       <div className="mt-1 flex flex-wrap gap-1">
                         {trip?.early.includes(l.item) && <Chip tone="sand">Wanted {l.firstUse}, before this shop</Chip>}
                         {l.freeze && <Chip tone="ice">Freeze on arrival · for {l.firstUse}</Chip>}
+                        {l.freezePart && (
+                          <Chip tone="ice">
+                            Freeze {l.freezePart.amount} on arrival · for {l.freezePart.for}
+                          </Chip>
+                        )}
                         {l.packCheck && <Chip tone="sand">Check the pack size: its link says {l.packCheck}</Chip>}
                         {l.checks.map((c) => (
                           <Chip key={c.tag} tone="sand">

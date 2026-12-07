@@ -864,9 +864,14 @@ const portionCache = new Map<string, { kcal: number; protein: number }>();
 export function deliveryList(s: LifeState, v: WeekView): { day: string; lines: ListLine[] } | null {
   const plan = v.plan;
   if (!plan || plan.mode === "fresh") return null;
-  const weekday = s.profile.shopping.deliveryWeekday;
-  const day = plan.shop?.deliveredOn ?? (weekday !== null ? nextWeekday(s.today, weekday, plan.start) : s.today);
+  const day = deliveryDay(s, plan);
   return { day, lines: buildList(remainingNeeds(s, v), kitchenFor(s, v), s.products, s.profile.food, day) };
+}
+
+/** A batch week's delivery day: the day it came, else the next delivery weekday within the week, else today. */
+export function deliveryDay(s: LifeState, plan: { start: string; shop?: { deliveredOn?: string } }): string {
+  const weekday = s.profile.shopping.deliveryWeekday;
+  return plan.shop?.deliveredOn ?? (weekday !== null ? nextWeekday(s.today, weekday, plan.start) : s.today);
 }
 
 /** The next given weekday on or after today, but not after the week ends (then today). */

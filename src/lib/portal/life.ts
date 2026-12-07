@@ -43,6 +43,7 @@ import { countDown, countedDelivery, markByHand, putBack, stapleUse, staplesAhea
 import {
   cookBatches,
   cookedIds,
+  deliveryDay,
   needsAhead,
   stockFor,
   placedMacros,
@@ -188,6 +189,7 @@ function kitchenOf(s: LifeState, start: string): Kitchen {
     kcal: s.kcal,
     routine: plannerRoutine(s.profile),
     rules: s.profile.food,
+    delivery: deliveryDay(s, s.plans.find((p) => p.start === start)?.data ?? { start }),
   };
 }
 
