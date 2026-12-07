@@ -9,8 +9,17 @@ import nextTs from "eslint-config-next/typescript";
 import betterTailwind from "eslint-plugin-better-tailwindcss";
 
 // Class names that are not Tailwind utilities on purpose: CSS hooks styled in
-// globals.css (the portal mark's portal-* classes among them), and named groups and peers.
-const NOT_TAILWIND = ["sheet", "nav-progress", "^portal-.+$", "^group/.+$", "^peer/.+$"];
+// globals.css (the portal mark's among them), and named groups and peers.
+const NOT_TAILWIND = [
+  "sheet",
+  "nav-progress",
+  "portal-mark",
+  "^portal-band(-[0-5])?$",
+  "portal-star",
+  "^portal-sparkle(-[12])?$",
+  "^group/.+$",
+  "^peer/.+$",
+];
 
 const DOMAINS = [
   "ai",

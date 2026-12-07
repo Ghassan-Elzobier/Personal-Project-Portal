@@ -238,7 +238,22 @@ dialog.sheet::backdrop {
 
 /* The portal mark (src/components/portal-mark.tsx): each ripple turns at its own pace
    and the star and its sparkles shine. A still frame (reduced motion, screenshots)
-   shows the mark as drawn. */
+   shows the mark as drawn. Its colours are its own artwork, named here. */
+.portal-mark {
+  --portal-halo: #4d6bff;
+  --portal-ripple-0: #8fb8ff;
+  --portal-ripple-1: #5b7cff;
+  --portal-ripple-2: #4a33c4;
+  --portal-ripple-3: #2e1f96;
+  --portal-ripple-4: #1d1463;
+  --portal-ripple-5: #120c3f;
+  --portal-ripple-edge: #cfe0ff;
+  --portal-star-light: #ffe7a1;
+  --portal-star-dark: #e0a133;
+  --portal-star-glow: #ffd66b;
+  --portal-star-haze: #ffb84d;
+  --portal-sparkle: #fff4cf;
+}
 .portal-band,
 .portal-star,
 .portal-sparkle {
