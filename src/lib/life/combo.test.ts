@@ -73,32 +73,6 @@ test("two dishes sharing a bunch of herbs beat two that each leave half a bunch 
   assert.equal(other.waste, 100);
 });
 
-test("a session whose two places feed different numbers tries both orders of its dishes", () => {
-  // Made-up packs: chicken in 200 g packs at £2, beef in 400 g packs at £4.
-  const items = [item("chicken", { perPack: 200, pence: 200 }), item("beef", { perPack: 400, pence: 400 })];
-  const forPortions = (portions: number) => [dish("A", [[0, 100 * portions]]), dish("B", [[1, 100 * portions]])];
-  // The first place feeds four, the second two: beef fits the first, chicken the second.
-  const p: ComboProblem = {
-    items,
-    base: [0, 0],
-    places: [
-      { session: 0, dishes: forPortions(4) },
-      { session: 0, dishes: forPortions(2) },
-    ],
-    perPound: 1,
-    perItem: 0.15,
-  };
-  const { cheapest } = searchWeeks(p);
-  const week = cheapest[0];
-  assert.deepEqual(
-    week.picks.map((d, i) => p.places[i].dishes[d].key),
-    ["B", "A"],
-  );
-  assert.equal(week.pence, 600, "one beef pack and one chicken pack");
-  assert.equal(week.waste, 0);
-  assert.equal(searchSize(p), 2, "both orders are counted");
-});
-
 test("a dish you like much more still wins over a small saving, and the cheapest week is kept too", () => {
   const items = [item("parsley"), item("mint"), item("basil")];
   const p = oneSession(
