@@ -5,6 +5,7 @@ import { useCallback, useState, useTransition } from "react";
 import { toast } from "@/components/toaster";
 import type { Tag } from "@/lib/life/allergens";
 import { aislesToVisit, basketProgress, pounds, toggle } from "@/lib/life/basket";
+import { opensInStore, shopControls, shopPhase } from "@/lib/life/shop-phase";
 import { FSA_ADVICE } from "@/lib/life/leftovers";
 import type { Aisle, PackUnit, Unit } from "@/lib/life/ingredients";
 import { parsePrice, smartList, toAdd } from "@/lib/life/order";
@@ -178,8 +179,10 @@ export function ShopView({
       });
     });
   const saved = ticks ?? NO_TICKS;
-  // Ticks open the list the way they were made; with none, it opens on the links.
-  const [inStore, setInStore] = useState(saved.ticked.length + saved.missing.length > 0 && saved.via !== "online");
+  // The switch is the phone's own; once the shop is delivered the phase ignores it.
+  const [inStore, setInStore] = useState(opensInStore(saved));
+  const show = shopControls(shopPhase({ trip: !!trip, ordered: !!ordered, delivered: !!delivered, inStore }));
+  const basketMode = show.basket;
   const tripId = trip?.id ?? null;
   const send = useCallback(
     async (value: Ticks) => {
@@ -214,12 +217,12 @@ export function ShopView({
   const { run } = useAction();
   // A tick, an untick or "not available", saved with the way it was made.
   const mark = (item: string, to: "got" | "missing" | "open") =>
-    setBasket({ ...toggle(basket, item, to), via: inStore ? "store" : "online" });
+    setBasket({ ...toggle(basket, item, to), via: basketMode ? "store" : "online" });
 
   const copy = async () => {
     const text = smartList(buying, basket.ticked, basket.missing);
     if (!text) {
-      toast(`Everything on the list is in the ${inStore ? "basket" : "trolley"} already.`);
+      toast(`Everything on the list is in the ${basketMode ? "basket" : "trolley"} already.`);
       return;
     }
     const n = text.split("\n").length;
@@ -264,28 +267,28 @@ export function ShopView({
           {total.cupboard && <span className="text-muted"> · cupboard stock-up {total.cupboard}, lasts weeks</span>}
         </p>
         <p className="text-sm text-body">
-          {inStore
-            ? `Tick each item as it goes in the basket. Can't find one? Tap Not found and it ${next ? `moves to ${next}` : "waits for a top-up"}. Tap Done shopping when you're home.`
-            : trip
-              ? `Everything the days until the next shop need. Tap Open next to add each item on Sainsbury's, or Shop in store to tick it off as you go. Tap Done shopping when you're home.`
-              : delivered
-                ? `Delivered ${delivered}. It's all in the cupboard tab.`
-                : ordered
-                  ? `Ordered ${ordered}${orderedTotal ? `, ${orderedTotal} at checkout against an estimate of ${total.estimated ? "≈" : ""}${total.price}` : ""}. When it arrives, tap Delivery arrived and untick anything missing.`
-                  : `For delivery by ${deliveryDay}. Tap Open next to add each item on Sainsbury's, or copy the list into SmartLists in the Sainsbury's app. Then tap I've ordered it.`}
+          {
+            {
+              "in-store": `Tick each item as it goes in the basket. Can't find one? Tap Not found and it ${next ? `moves to ${next}` : "waits for a top-up"}. Tap Done shopping when you're home.`,
+              trip: `Everything the days until the next shop need. Tap Open next to add each item on Sainsbury's, or Shop in store to tick it off as you go. Tap Done shopping when you're home.`,
+              delivered: `Delivered ${delivered}. It's all in the cupboard tab.`,
+              ordered: `Ordered ${ordered}${orderedTotal ? `, ${orderedTotal} at checkout against an estimate of ${total.estimated ? "≈" : ""}${total.price}` : ""}. When it arrives, tap Delivery arrived and untick anything missing.`,
+              links: `For delivery by ${deliveryDay}. Tap Open next to add each item on Sainsbury's, or copy the list into SmartLists in the Sainsbury's app. Then tap I've ordered it.`,
+            }[show.line]
+          }
         </p>
         <div className="flex flex-wrap gap-2">
-          {(trip || (inStore && !delivered)) && (
+          {show.doneShopping && (
             <button type="button" onClick={() => setArrive(true)} className="btn-life" disabled={!buying.length}>
               Done shopping
             </button>
           )}
-          {!delivered && !ordered && (
-            <button type="button" onClick={() => setInStore((v) => !v)} className="btn-soft" aria-pressed={inStore}>
-              {inStore ? "Use the links" : "Shop in store"}
+          {show.shopInStore && (
+            <button type="button" onClick={() => setInStore((v) => !v)} className="btn-soft" aria-pressed={basketMode}>
+              {basketMode ? "Use the links" : "Shop in store"}
             </button>
           )}
-          {trip && trip.days.length > 0 && (
+          {show.move && trip && trip.days.length > 0 && (
             <button
               type="button"
               onClick={() => setMoving((m) => !m)}
@@ -295,22 +298,22 @@ export function ShopView({
               {moving ? "Cancel" : "Move"}
             </button>
           )}
-          {!trip && !inStore && open && (
+          {show.order && (
             <button type="button" onClick={() => setOrdering(true)} className="btn-life">
               I&apos;ve ordered it
             </button>
           )}
-          {!trip && !inStore && !delivered && (
+          {show.deliveryArrived && (
             <button type="button" onClick={() => setArrive(true)} className={ordered ? "btn-life" : "btn-soft"}>
               Delivery arrived
             </button>
           )}
-          {!trip && ordered && !delivered && (
+          {show.notOrderedYet && (
             <ActionButton action={() => markOrdered(start, false)} className="btn-soft">
               Not ordered yet
             </ActionButton>
           )}
-          {delivered && (
+          {show.undoDelivery && (
             <ActionButton
               action={() => undoDelivery(start)}
               className="btn-soft"
@@ -334,7 +337,7 @@ export function ShopView({
             onMove={moveTo}
           />
         )}
-        {!inStore && open && unpicked > 0 ? (
+        {!basketMode && open && unpicked > 0 ? (
           <p className="text-xs text-faint">
             {unpicked === 1
               ? "1 item has no product yet, so its link opens a search."
@@ -352,15 +355,15 @@ export function ShopView({
 
       {unchecked.length > 0 && !delivered && <HaveThese items={unchecked} />}
 
-      {(inStore || (open && buying.length > 0)) && (
+      {(basketMode || (open && buying.length > 0)) && (
         <div
           className="sticky top-16 z-10 space-y-1 card-life py-3 shadow-lg"
           aria-live="polite"
-          aria-label={inStore ? "Basket" : "Trolley"}
+          aria-label={basketMode ? "Basket" : "Trolley"}
         >
           <p className="flex flex-wrap items-baseline justify-between gap-x-3">
             <span className="text-xl font-bold tabular-nums">
-              {pounds(progress.pence)} in the {inStore ? "basket" : "trolley"}
+              {pounds(progress.pence)} in the {basketMode ? "basket" : "trolley"}
             </span>
             <span className="text-sm text-muted tabular-nums">
               {progress.got} of {progress.of}
@@ -387,12 +390,12 @@ export function ShopView({
                 : `${pounds(weekLeftPence - progress.pence - progress.left)} left this week after this shop`}
             </p>
           )}
-          {inStore && visit.length > 0 && (
+          {basketMode && visit.length > 0 && (
             <p className="text-xs text-muted">
               {visit.length} {visit.length === 1 ? "aisle" : "aisles"}: {visit.join(" · ")}
             </p>
           )}
-          {!inStore &&
+          {!basketMode &&
             (upNext ? (
               <div className="pt-2">
                 <a
@@ -417,7 +420,7 @@ export function ShopView({
         </div>
       )}
 
-      {inStore &&
+      {basketMode &&
         byAisle.map((g) => (
           <section key={g.aisle} className="space-y-2" aria-label={g.aisle}>
             <h2 className="px-1 eyebrow">{g.aisle}</h2>
@@ -471,7 +474,7 @@ export function ShopView({
           </section>
         ))}
 
-      {!inStore &&
+      {!basketMode &&
         byAisle.map((g) => (
           <section key={g.aisle} className="space-y-2" aria-label={g.aisle}>
             <h2 className="px-1 eyebrow">{g.aisle}</h2>
@@ -623,9 +626,9 @@ export function ShopView({
         {arrive && (
           <Arrived
             lines={buying}
-            initial={inStore && basket.ticked.length ? basket.ticked : undefined}
+            initial={basketMode && basket.ticked.length ? basket.ticked : undefined}
             note={
-              inStore && basket.ticked.length
+              basketMode && basket.ticked.length
                 ? "What you ticked in the shop is ticked here. Tick anything you picked up without ticking."
                 : trip
                   ? "Everything is ticked. Untick what you couldn't get, and it moves to the next shop."
