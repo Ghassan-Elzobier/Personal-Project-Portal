@@ -27,6 +27,10 @@ wrong, the way the research on self-improving agents says works:
   then for each, review comments (`gh api repos/{owner}/{repo}/pulls/<n>/comments`)
   and failed check runs (`gh pr checks <n>`). Fix-up commits after review are signal.
 - `npm run factory:metrics` and the trend in `docs/factory/metrics.md`.
+- Compass's counts, printed by `npm run factory:metrics` below its row (with
+  `COMPASS_METRICS_KEY` set; otherwise it says they aren't connected): acceptance
+  and dismiss rates per signal over four weeks. They are the owner's counts: read
+  them, never commit them or quote them in a pull request.
 - R&D's proposals closed in the week: `gh issue list --label rnd --state closed --search "closed:>=$(date -d '7 days ago' +%F)"`.
   One closed as not planned is evidence about the R&D agent itself: when the
   owner declines the same kind of idea twice, sharpen `.claude/agents/rnd.md`.
@@ -52,6 +56,13 @@ Never loosen a check, raise a threshold, grow a ratchet or delete a test to make
 the factory faster; the guard blocks it and the owner would rightly refuse it.
 Keep `AGENTS.md` under about 120 lines: move detail into rules or skills.
 
+Compass needs no repeat: a signal acted on under 15% of the
+time over four weeks (the report's "To retire" line) qualifies on its own. Propose
+retiring it, or reworking it if its dismiss reasons point at one fix, as one of
+the three: remove it from `src/lib/compass/signals/index.ts` and its row from
+`docs/compass/signals.md` (its id is never reused). Say only "under 15% over four
+weeks" in the pull request, never the counts.
+
 ## 4. Make the changes and prove them
 
 - One pull request titled "Factory: <the improvements>", labelled `factory`.
@@ -64,6 +75,7 @@ Keep `AGENTS.md` under about 120 lines: move detail into rules or skills.
 
 ## 5. Record the week
 
-Append one row to `docs/factory/metrics.md` from `npm run factory:metrics`.
+Append one row to `docs/factory/metrics.md` from `npm run factory:metrics`: the
+table row only, never the Compass lines below it.
 If nothing qualified, say so in the routine's output and open no pull request;
 an empty week is a good week.

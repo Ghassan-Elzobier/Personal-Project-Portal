@@ -284,12 +284,13 @@ It works towards the goal in `AGENTS.md`: a portal that runs your week, making
 your studies, job hunt, scheduling, gym routine, budgeting and food intake
 better, where every visit gives you what you need in the fewest taps.
 
-1. **One focus a run.** Fifteen take turns (`src/lib/rnd/foci.ts`), and each day
+1. **One focus a run.** Sixteen take turns (`src/lib/rnd/foci.ts`), and each day
    mixes what you see with how it is built: design, navigation (the taps a job
    takes, and whether each screen shows what matters at that moment), one portal
    (how the spaces work together), performance, security, reliability (what
    would fail with nobody noticing), code, the factory, the Claude connector
-   (what you can do by asking Claude), and study, the job hunt, schedule, gym,
+   (what you can do by asking Claude), Compass (which suggestions earn their
+   place, from its counts per signal), and study, the job hunt, schedule, gym,
    food and money. At four runs a day, each focus comes round about every four
    days. Every tool in the nav is some focus's own page, and a test holds that,
    so a new tool arrives with a focus.
@@ -349,6 +350,20 @@ pull request. A sweep takes no request.
 In a session, ask for it by name ("ask the rnd agent how the gym page could work
 better"): the same method, the answer in the conversation, nothing filed.
 
+**Compass's counts, never its cards.** The `compass` focus's brief carries, for
+each signal id over four weeks, the cards shown, acted on, snoozed, dismissed and
+marked "less like this", the dismiss reasons by category, and the composer's month
+(`scripts/compass-metrics.mjs`). It reads them with a key of their own: tap "Make a
+key" on /compass ("Let R&D see Compass's counts"), copy it once, and save it as
+the repository secret `COMPASS_METRICS_KEY`. The key can call
+`public.compass_metrics` and nothing else, and only the brief's script step gets
+it, never a step that runs Claude. Without it the brief says the counts aren't
+connected and carries on. A brief or an answer that holds a card's own words is
+refused (`cardTextIn`, `src/lib/compass/metrics.ts`). `npm run factory:metrics`
+prints the same counts' acceptance and dismiss rates for `/improve-factory`, which
+proposes retiring a signal acted on under 15% of the time over four weeks; they
+are never written to the repository.
+
 **Everything at once: a sweep.** Tick **all** on "Run workflow" (or
 `gh workflow run rnd.yml -f all=true`) and every focus is researched at the same
 time, each in its own job, and one job files all the answers. They are filed
@@ -356,7 +371,7 @@ weakest first, so the proposal with the most impact for the most confidence sits
 at the top of the issue list. One focus failing leaves the others filed, and
 running the failed jobs again files nothing twice. Two foci can land on the same
 idea, since neither sees the other's answer: close one as a duplicate. A sweep
-is fifteen Claude sessions at once, about four days of scheduled R&D, and it can
+is sixteen Claude sessions at once, about four days of scheduled R&D, and it can
 leave more than eight proposals waiting, which pauses the schedule until you
 have decided on some. The schedule itself never sweeps.
 
