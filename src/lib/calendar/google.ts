@@ -13,6 +13,7 @@ import {
   type StudyRole,
 } from "./study-events";
 import { connectorCaller } from "../supabase/caller";
+import { jobHeaders } from "../supabase/job";
 import { createClient } from "../supabase/server";
 import { decryptToken } from "./token-crypto";
 
@@ -109,7 +110,9 @@ export const googleConnection = cache(async (): Promise<(GoogleConnection & { se
   const caller = connectorCaller();
   if (caller) return caller.google;
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("google_connection");
+  // A scheduled Compass run has no session: it reads through its own read-only RPC.
+  const inRun = "x-compass-job" in jobHeaders();
+  const { data, error } = await supabase.rpc(inRun ? "compass_google_connection" : "google_connection");
   if (error) return null;
   const row = (data as { refresh_token: string; google_email: string | null; connected_at: string }[] | null)?.[0];
   return row ? { sealed: row.refresh_token, email: row.google_email, connectedAt: row.connected_at } : null;
