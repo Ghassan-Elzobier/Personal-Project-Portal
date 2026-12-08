@@ -63,7 +63,8 @@ insert into portal.members (account_id, role, display_name) values
   ((select v from fx where k = 'owner'), 'owner', 'Owner'),
   ((select v from fx where k = 'mentor'), 'mentor', 'Mentor');
 
--- Given the owner registered a made-up Compass job key.
+-- Given the owner registered a made-up Compass job key, in place of any other.
+delete from portal.job_keys where scope = 'compass';
 insert into portal.job_keys (key_hash, scope, label)
 values (encode(sha256(convert_to('made-up-compass-key', 'UTF8')), 'hex'), 'compass', 'Compass runs');
 

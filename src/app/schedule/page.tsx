@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireOwner } from "@/lib/auth/access";
-import { timeZone } from "@/lib/config/env";
+import { cronSecret, timeZone } from "@/lib/config/env";
+import { runsRegistered } from "@/lib/compass/run";
 import { attempt, studyTarget } from "@/lib/portal/data";
 import { studyTotals } from "@/lib/portal/stats";
 import { studyWeek, type StudyWeek } from "@/lib/portal/study-week";
@@ -11,7 +12,8 @@ import { loadScheduleWeek, resolveWeek } from "@/lib/portal/schedule";
 import { listSessionComments } from "@/lib/tasks/tracker";
 import { addDays, dateIn, shortDate, zonedParts } from "@/lib/dates/week";
 import { ErrorNote, PageHeader } from "@/components/ui";
-import { disconnectGoogle } from "./actions";
+import { disconnectGoogle, turnOnCompassRuns } from "./actions";
+import { ActionButton } from "../life/kit";
 import { SyncStudyButton } from "./sync-button";
 import { CalendarButton } from "../life/calendar-button";
 import { WeekPlanner } from "./week-planner";
@@ -45,10 +47,12 @@ export default async function SchedulePage({
   const week = resolveWeek(params.week);
   const showInvites = params.invites === "show";
   // The week's session logs say which study blocks were kept. If they can't be read, none is called missed.
-  const [data, comments, target] = await Promise.all([
+  const [data, comments, target, runs] = await Promise.all([
     loadScheduleWeek(week, { showInvites }),
     attempt(() => listSessionComments(week.startsAt)),
     studyTarget(week),
+    // Whether Compass's scheduled runs are let in. Unknown (null) shows nothing.
+    runsRegistered(cronSecret()).catch(() => null),
   ]);
   const keep = showInvites ? "&invites=show" : "";
   const googleReady = typeof data.google === "object" && "email" in data.google;
@@ -137,6 +141,8 @@ export default async function SchedulePage({
         <ErrorNote key={e} message={e} />
       ))}
 
+      {runs === false && <CompassRuns />}
+
       {study && <StudyLine study={study} offers={offers} tasks={planTasks} />}
 
       <WeekPlanner
@@ -180,6 +186,28 @@ function StudyLine({ study, offers, tasks }: { study: StudyWeek; offers: Offer[]
       {line}
       <PlaceShort offers={offers} tasks={tasks} />
     </div>
+  );
+}
+
+/** Asks once to let Compass's scheduled runs in, until this deployment's key is registered. */
+function CompassRuns() {
+  return (
+    <section
+      aria-label="Compass runs"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/5 p-3 text-sm"
+    >
+      <p className="min-w-0 text-body">
+        Compass can look over your day on its own at about 7:30, 12:30 and 19:30, and soon after a gym session or a
+        study log.
+      </p>
+      <ActionButton
+        action={turnOnCompassRuns}
+        className="btn-soft px-3 py-1.5 text-xs"
+        done="Compass will look over your day on its own."
+      >
+        Turn on
+      </ActionButton>
+    </section>
   );
 }
 
