@@ -134,10 +134,9 @@ function WatchRow({ def, set }: { def: (typeof WATCHES)[number]; set: Watch | un
   const [pending, run] = useSave();
   const [n, setN] = useState(set?.threshold ?? def.standard);
   const [before, after] = def.label.split("{n}");
-  const labelId = `watch-${def.kind}`;
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-white/5 px-4 py-2 text-sm ring-1 ring-white/10">
-      <span id={labelId} className="flex flex-wrap items-center gap-x-1.5 text-body">
+      <span className="flex flex-wrap items-center gap-x-1.5 text-body">
         {before.trim() && <span>{before.trim()}</span>}
         <select
           aria-label={`${def.label.replace("{n}", "how many")}: the number`}
@@ -158,18 +157,20 @@ function WatchRow({ def, set }: { def: (typeof WATCHES)[number]; set: Watch | un
         </select>
         {after.trim() && <span>{after.trim()}</span>}
       </span>
-      <ToggleChip
-        pressed={!!set}
-        disabled={pending}
-        busy={pending}
-        onClick={() =>
-          set
-            ? run(() => removeWatch(def.kind), "Watch stopped.")
-            : run(() => setWatch(def.kind, n), "Compass will watch for it.")
-        }
-      >
-        {set ? "Watching" : "Watch"}
-      </ToggleChip>
+      <span className="ml-auto">
+        <ToggleChip
+          pressed={!!set}
+          disabled={pending}
+          busy={pending}
+          onClick={() =>
+            set
+              ? run(() => removeWatch(def.kind), "Watch stopped.")
+              : run(() => setWatch(def.kind, n), "Compass will watch for it.")
+          }
+        >
+          {set ? "Watching" : "Watch"}
+        </ToggleChip>
+      </span>
     </li>
   );
 }

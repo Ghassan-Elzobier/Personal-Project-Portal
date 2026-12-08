@@ -78,7 +78,7 @@ test("only watches on the list, with one of their numbers, are set", () => {
   assert.equal(isWatch("protein-low", 3), true);
   assert.equal(isWatch("protein-low", 6), false);
   assert.equal(isWatch("anything", 3), false);
-  assert.equal(watchLabel("protein-low", 3), "Protein under my target 3 days running");
+  assert.equal(watchLabel("protein-low", 3), "Protein under target 3 days running");
   assert.deepEqual(
     parseWatches({
       watches: [
