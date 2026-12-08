@@ -6,7 +6,8 @@
 // workspace, which the portal must never show or change, and a colleague's
 // milestone, which the timeline shows read only. POST /__lost_project puts a project Asana won't open (moved,
 // deleted or no longer shared) in the portfolio, and POST /__closed_workspace closes the workspace's task list to the
-// token, as Asana answers then. POST /__reset puts every task back as it started and clears the count of
+// token, as Asana answers then. POST /__slow {"ms": 2000} makes it take that long to say who the token belongs to
+// and to answer a /tasks read, as a slow Asana does. POST /__reset puts every task back as it started and clears the count of
 // calls, which GET /__calls answers by method and path (with a /tasks read's project). Playwright starts it
 // beside the app (playwright.config.ts), and scripts/e2e-env.sh points the app at it.
 import { createServer } from "node:http";
@@ -35,6 +36,8 @@ let portfolioGone = false;
 const LOST_PROJECT = "9009";
 // Set by POST /__closed_workspace: the owner's task list in the workspace answers 403.
 let workspaceClosed = false;
+// Set by POST /__slow: how long GET /users/me and GET /tasks wait before answering.
+let slowMs = 0;
 
 const SECTIONS = {
   9101: { gid: "9101", name: "Example To do", project: { gid: "9001" } },
@@ -92,6 +95,7 @@ const reset = () => {
   portfolioItems = ["9001"];
   portfolioGone = false;
   workspaceClosed = false;
+  slowMs = 0;
   tasks = START.map((t) => ({
     project: "9001",
     section: "9101",
@@ -183,6 +187,11 @@ createServer(async (req, res) => {
     workspaceClosed = true;
     return send(res, 204);
   }
+  if (req.method === "POST" && url.pathname === "/__slow") {
+    const body = await readBody(req);
+    slowMs = Math.max(0, Math.min(Number(body?.ms ?? 0) || 0, 10_000));
+    return send(res, 204);
+  }
   if (req.method === "GET" && url.pathname === "/__calls") return send(res, 200, calls);
   if (!url.pathname.startsWith("/__")) {
     const project = url.pathname === "/tasks" ? url.searchParams.get("project") : null;
@@ -192,6 +201,9 @@ createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/__portfolio") return send(res, 200, { items: portfolioItems });
   if (req.headers.authorization !== `Bearer ${TOKEN}`)
     return send(res, 401, { errors: [{ message: "Not Authorized" }] });
+
+  if (slowMs && req.method === "GET" && (url.pathname === "/users/me" || url.pathname === "/tasks"))
+    await new Promise((resolve) => setTimeout(resolve, slowMs));
 
   if (req.method === "GET" && url.pathname === "/users/me") return send(res, 200, { data: { gid: ME } });
 

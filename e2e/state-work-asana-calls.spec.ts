@@ -50,3 +50,19 @@ test("the timeline still shows a colleague's milestone, reading each project's t
   expect(counted["GET /portfolios/9500"] ?? 0).toBeLessThanOrEqual(1);
   expect(counted["GET /portfolios/9500/items"] ?? 0).toBeLessThanOrEqual(1);
 });
+
+test("the timeline asks Asana who the token belongs to once, and checks each project once", async ({
+  page,
+  request,
+}) => {
+  await request.post(`${FAKE_ASANA_WORK}/__reset`);
+  await page.goto("/work-asana?view=timeline");
+  const lane = page.getByRole("region", { name: "Example Product", exact: true });
+  await expect(lane.getByText("Example team launch (a colleague's)", { exact: true })).toBeVisible();
+
+  const counted = await calls(request);
+  expect(counted["GET /users/me"]).toBe(1);
+  const projects = Object.entries(counted).filter(([key]) => /^GET \/projects\/\d+$/.test(key));
+  expect(projects.map(([key]) => key)).toContain("GET /projects/9001");
+  for (const [key, n] of projects) expect(n, key).toBeLessThanOrEqual(1);
+});
