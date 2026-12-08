@@ -7,7 +7,7 @@ import { createClient } from "../supabase/server";
 
 // Compass's memory for /compass/memory: the facts it learned, which the owner reads,
 // edits and deletes, and the watches the owner sets. The RPCs are the owner's alone
-// (supabase/migrations/20261208200000_compass_memory.sql), so callers check for the
+// (supabase/migrations/20261208220000_compass_memory.sql), so callers check for the
 // owner first. Fact text is personal: errors say what failed, never what a fact says.
 
 type Result = { error?: string };

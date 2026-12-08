@@ -4,8 +4,12 @@
 // hand, a run can take every focus at once (sweep.ts). Pure, so the rotation and
 // the gate are tested; the I/O is in scripts/rnd.mjs.
 
-/** Evidence the brief gathers with a script before the agent starts, at no usage. */
-export type Evidence = "health" | "audit" | "outdated";
+/**
+ * Evidence the brief gathers with a script before the agent starts, at no usage.
+ * `compass` is Compass's counts per signal (scripts/compass-metrics.mjs): counts
+ * only, never a card's words.
+ */
+export type Evidence = "health" | "audit" | "outdated" | "compass";
 
 export type Focus = {
   /** Its name in the workflow's focus input, the issue marker and the brief. */
@@ -242,6 +246,23 @@ export const FOCI: Focus[] = [
     ],
     pages: ["/errors"],
     evidence: [],
+  },
+  {
+    id: "compass",
+    name: "Compass",
+    question:
+      "Which Compass suggestions does the owner take, which do they wave away, and what should Compass notice, say or stop saying?",
+    paths: [
+      "src/lib/compass",
+      "src/app/compass",
+      "src/lib/portal/compass.ts",
+      "src/lib/portal/compass-cards.ts",
+      "docs/compass",
+      ".claude/rules/compass.md",
+      ".claude/skills/compass-signal",
+    ],
+    pages: ["/", "/compass"],
+    evidence: ["compass"],
   },
 ];
 

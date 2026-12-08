@@ -1,4 +1,4 @@
--- Suite: Compass's memory, watches and nightly batches (20261208200000_compass_memory.sql)
+-- Suite: Compass's memory, watches and nightly batches (20261208220000_compass_memory.sql)
 --
 -- Only the scheduled job, with the Compass job key in its x-compass-job header and no
 -- session, records a batch and stores memory. The owner's session reads, edits and

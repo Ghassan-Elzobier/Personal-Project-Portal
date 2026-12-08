@@ -10,9 +10,13 @@ counts key on it. Rules for all of them: `.claude/rules/compass.md`.
 | `money-look` | life | Money's first prompt of the day (`src/lib/money/prompts.ts`) | A look at Money (`open`) | 1 day | `src/lib/compass/signals/money-look.ts` |
 | `study-missed` | work | A study block that passed with no session, and the next free time Today offers | Moving the block there (`schedule.move-block`) | 1 day | `src/lib/compass/signals/study-missed.ts` |
 | `blocked-task` | work | A blocked task (`src/lib/portal/attention.ts`) | The task (`open`) | 3 days | `src/lib/compass/signals/blocked-task.ts` |
-| `job-next-step` | work | A job application's next step that is due (`src/lib/portal/attention.ts`) | The role (`open`) | 2 days | `src/lib/compass/signals/job-next-step.ts` |
+| `job-next-step` | work | A job application's next step that is due, from the roles' tracking fields (`claude_job_applications`, readable in a run; never an advert) | The role (`open`) | 2 days | `src/lib/compass/signals/job-next-step.ts` |
 | `recall-due` | work | Recall cards due by today (`src/lib/portal/attention.ts`) | A short session on Study (`open`) | 1 day | `src/lib/compass/signals/recall-due.ts` |
 | `gym-lighter-week` | life | A lighter gym week is due (`src/lib/life/gym/deload.ts`) | Taking a lighter week (`gym.lighter-week`) | 14 days | `src/lib/compass/signals/gym-lighter-week.ts` |
+| `study-gym-overload` | work | A day with 4 h or more of study still ahead and a gym session from the Life plan; Google's sessions and events count (a run reads them through `compass_google_connection`) | Moving that day's last movable study block to the first free time on a lighter day with no gym (`schedule.move-block`) | 2 days | `src/lib/compass/signals/study-gym-overload.ts` |
+| `money-payday-purchase` | life | Payday to two days after: a planned purchase that fits by Money's own check (`affordCheck`, the logic behind `money_afford`), checked as if not planned yet | Planned purchases in Money (`open`) | 3 days | `src/lib/compass/signals/money-payday-purchase.ts` |
+| `money-subscriptions` | life | A price rise Money's alerts noticed (unless Money's first prompt shows it), else the costliest subscription due Money's 90-day keep-or-cancel question (`src/lib/money/subscriptions.ts`) | Subscriptions in Money (`open`) | 7 days | `src/lib/compass/signals/money-subscriptions.ts` |
+| `lab-pmpp-predict` | work | A renderer result recorded in the last 2 days on a milestone that builds on a PMPP chapter (the unit's `needs`) | A prediction first, the chapter as a hint, never the value; opens the milestone's task (`open`) | 3 days | `src/lib/compass/signals/lab-pmpp-predict.ts` |
 
 The composer (`src/lib/compass/compose.ts`) may add one card of its own a run, never
 more, with the id below. It rests on at least one work fact and one life fact the code

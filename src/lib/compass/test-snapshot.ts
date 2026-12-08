@@ -17,6 +17,7 @@ export function snapshot(over: Partial<Snapshot> = {}): Snapshot {
     gym: null,
     leftovers: null,
     food: null,
+    lab: null,
     ...over,
   };
 }

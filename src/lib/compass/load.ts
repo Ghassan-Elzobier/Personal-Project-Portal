@@ -2,8 +2,7 @@ import "server-only";
 import { projectGid, timeZone, usesAsana } from "../config/env";
 import { PROJECTS } from "../config/projects";
 import { now as clockNow } from "../dates/clock";
-import { addDays, zonedParts } from "../dates/week";
-import { hubFrom, loadJobBoard } from "../jobs/load";
+import { addDays, dateIn, zonedParts } from "../dates/week";
 import { asLeftover } from "../life/leftovers";
 import { loadLife } from "../life/load";
 import { recipe, RECIPES } from "../life/recipes";
@@ -16,10 +15,10 @@ import { parseMoney } from "../money/state";
 import { readBudget, readMoney } from "../money/store";
 import { reviewsDueBy } from "../portal/attention";
 import { attempt, bucketForToday, openTasks, thisWeek, today } from "../portal/data";
+import { applications } from "../portal/jobs-claude";
 import { loadScheduleWeek } from "../portal/schedule";
-import { loadStudy } from "../study/load";
 import { listSessionComments, studySnapshot } from "../tasks/tracker";
-import type { Snapshot } from "./types";
+import type { LabResult, Snapshot } from "./types";
 
 // Today's snapshot for Compass, from the same reads the Today page makes (src/app/page.tsx),
 // so Compass and Today agree. It only reads. Each part is null when its read fails or
@@ -63,22 +62,14 @@ export async function loadSnapshot(): Promise<Snapshot> {
   const configured = PROJECTS.filter((p) => projectGid(p.key));
   // Read once: the Schedule arranges the Life plan from it too.
   const lifeLoad = loadLife();
-  const studyLoad = usesAsana() ? null : loadStudy();
-  const boardLoad = studyLoad && loadJobBoard(studyLoad);
-  boardLoad?.catch(() => {});
 
-  const [open, comments, schedule, recall, overview, board, life, cash] = await Promise.all([
+  const [open, comments, schedule, recall, roles, life, cash] = await Promise.all([
     Promise.all(configured.map((p) => attempt(() => openTasks(p.key)))),
     attempt(() => listSessionComments(week.startsAt)),
     attempt(() => loadScheduleWeek(week, { life: lifeLoad })),
     usesAsana() ? null : attempt(() => studySnapshot()),
-    studyLoad && attempt(() => studyLoad),
-    studyLoad && boardLoad
-      ? studyLoad.then(
-          () => attempt(() => boardLoad),
-          () => null,
-        )
-      : null,
+    // The job board is session-only; a run reads the roles' tracking fields, never an advert.
+    usesAsana() ? null : applications(),
     lifeLoad,
     money(date),
   ]);
@@ -92,7 +83,15 @@ export async function loadSnapshot(): Promise<Snapshot> {
       ? {
           blocked: bucketForToday(tasks, date).blocked,
           reviewsDue: recall?.ok ? reviewsDueBy(recall.value.reviews, date) : 0,
-          jobs: overview?.ok && board?.ok ? hubFrom(board.value, overview.value) : null,
+          jobs:
+            roles && !("error" in roles)
+              ? {
+                  actions: roles.live
+                    .filter((r) => r.next_action && r.next_action_on)
+                    .sort((a, b) => (a.next_action_on ?? "").localeCompare(b.next_action_on ?? "")),
+                  unplanned: roles.needsNextStep.length,
+                }
+              : null,
         }
       : null,
     money: cash,
@@ -122,6 +121,19 @@ export async function loadSnapshot(): Promise<Snapshot> {
         })
       : null,
     food: s ? { rules: s.profile.food, recipes: RECIPES } : null,
+    lab: recall?.ok
+      ? recall.value.benchmarks.map((b): LabResult => {
+          const task = b.task_gid ? tasks.find((t) => t.gid === b.task_gid) : undefined;
+          return {
+            gid: b.gid,
+            metric: b.metric,
+            gpu: b.gpu,
+            on: dateIn(new Date(b.created_at), tz),
+            taskGid: b.task_gid,
+            ref: task?.ref ?? null,
+          };
+        })
+      : null,
     nutrition: s ? nutrition(s.meals, s.targets?.protein ?? null, date) : null,
   };
 }
