@@ -12,9 +12,16 @@
 //   R&D           proposals the owner decided in the last 7 days: built / declined
 //                 (declined ones are what /improve-factory reads to sharpen the agent)
 //
+// Below the row, and never in it: Compass's acceptance and dismiss rates per signal
+// over four weeks (scripts/compass-metrics.mjs, with COMPASS_METRICS_KEY), and the
+// signals acted on under 15% of the time, which /improve-factory proposes retiring.
+// They are the owner's counts, so they stay out of the public repository.
+//
 // Needs `gh` signed in. Usage: npm run factory:metrics
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
+import { compassReport } from "../src/lib/compass/metrics.ts";
+import { readCompassMetrics } from "./compass-metrics.mjs";
 
 const sh = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 const since = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
@@ -93,3 +100,7 @@ const today = new Date().toISOString().slice(0, 10);
 console.log(
   `| ${today} | ${merged.length} | ${median} | ${firstTry} | ${notes} | ${suppressed} | ${a11y} | ${unit} + ${e2e} | ${rnd} |`,
 );
+
+// Compass, below the row: for /improve-factory to read, never to commit.
+const compass = await readCompassMetrics();
+console.log(["", ...compassReport(compass.metrics ?? null, compass.problem)].join("\n"));

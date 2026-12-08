@@ -1,7 +1,10 @@
 // What an R&D run hands back, checked before anything is published. The agent
 // answers in this shape (claude --json-schema, given by scripts/rnd.mjs plan),
 // and the filer (scripts/rnd.mjs file) checks it again here, because what it
-// files is a public GitHub issue: nothing malformed, no secrets, nothing personal.
+// files is a public GitHub issue: nothing malformed, no secrets, nothing personal,
+// and no Compass card's own words (R&D sees only counts per signal).
+
+import { cardTextIn } from "../compass/metrics.ts";
 
 export const OUTCOMES = ["proposal", "update", "nothing", "private"] as const;
 export const SERVES = ["study", "schedule", "gym", "food", "money", "whole portal", "factory"] as const;
@@ -301,5 +304,6 @@ export function sensitiveIn(result: Result): string[] {
     }
   }
   const kinds = [...prose.flatMap((t) => findSensitive(t)), ...links.flatMap((t) => findSensitive(t, { link: true }))];
+  if (prose.some(cardTextIn)) kinds.push("a Compass card's text");
   return [...new Set(kinds)];
 }

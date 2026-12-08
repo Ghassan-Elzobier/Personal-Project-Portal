@@ -1,10 +1,10 @@
 # R&D, four times a day. The rnd agent (.claude/agents/rnd.md) takes one focus,
 # reviews how that part of the portal looks and works, researches better ways,
 # and files the single best proposal as an `rnd` issue, or nothing when no idea
-# clears the bar. Fifteen foci take turns (src/lib/rnd/foci.ts): design,
+# clears the bar. Sixteen foci take turns (src/lib/rnd/foci.ts): design,
 # navigation, one portal, performance, security, reliability, code, the factory,
-# the Claude connector, and the owner's study, job hunt, schedule, gym, food and
-# money. By hand it can also sweep: every focus at once, one research job each,
+# the Claude connector, Compass, and the owner's study, job hunt, schedule, gym,
+# food and money. By hand it can also sweep: every focus at once, one research job each,
 # or take the owner's own request on a focus (the request box).
 #
 # A new proposal is built straight away: when this run ends, R&D build
@@ -62,6 +62,7 @@ on:
           - connector
           - jobs
           - reliability
+          - compass
       all:
         description: Research every focus at once, one job each (the focus above is then ignored)
         type: boolean
@@ -150,6 +151,7 @@ jobs:
       connector: ${{ matrix.focus == 'connector' && steps.claude.outputs.structured_output || '' }}
       jobs: ${{ matrix.focus == 'jobs' && steps.claude.outputs.structured_output || '' }}
       reliability: ${{ matrix.focus == 'reliability' && steps.claude.outputs.structured_output || '' }}
+      compass: ${{ matrix.focus == 'compass' && steps.claude.outputs.structured_output || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -168,6 +170,9 @@ jobs:
           FOCUS: ${{ matrix.focus }}
           # The owner's request from a run by hand, into the brief as data; a sweep takes none.
           REQUEST: ${{ !inputs.all && inputs.request || '' }}
+          # Compass's counts per signal, for the compass focus only. This script step alone
+          # holds the key: it reads counts and nothing else, and never reaches Claude's step.
+          COMPASS_METRICS_KEY: ${{ matrix.focus == 'compass' && secrets.COMPASS_METRICS_KEY || '' }}
       - name: Research and propose
         id: claude
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290

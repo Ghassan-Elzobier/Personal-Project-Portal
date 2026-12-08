@@ -80,3 +80,29 @@ export async function registerJobKey(hash: string): Promise<void> {
   });
   if (error) fail("job_key_set", error);
 }
+
+/** Whether R&D's key to Compass's counts is registered, and when it last read. The owner's session only. */
+export async function metricsKeyStatus(): Promise<{ registered: boolean; lastUsedAt: string | null }> {
+  const { data, error } = await (await createClient()).rpc("compass_metrics_key");
+  if (error) fail("compass_metrics_key", error);
+  const v = (data ?? {}) as { registered?: unknown; last_used_at?: unknown };
+  return { registered: v.registered === true, lastUsedAt: typeof v.last_used_at === "string" ? v.last_used_at : null };
+}
+
+/** Registers R&D's key to Compass's counts by its sha256, replacing an older one. The owner's session only. */
+export async function registerMetricsKey(hash: string): Promise<void> {
+  const { error } = await (
+    await createClient()
+  ).rpc("job_key_set", {
+    p_hash: hash,
+    p_scope: "compass-metrics",
+    p_label: "R&D counts",
+  });
+  if (error) fail("job_key_set", error);
+}
+
+/** Stops R&D reading Compass's counts: forgets its key. The owner's session only. */
+export async function forgetMetricsKey(): Promise<void> {
+  const { error } = await (await createClient()).rpc("compass_metrics_key_forget");
+  if (error) fail("compass_metrics_key_forget", error);
+}
