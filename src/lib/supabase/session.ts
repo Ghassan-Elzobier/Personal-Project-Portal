@@ -1,9 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// The connector endpoints, the scheduled bank sync and Compass runs check their own bearer
-// tokens; the browser session does not apply to them.
-const CONNECTOR_PATHS = ["/api/mcp", "/api/oauth/", "/.well-known/", "/api/money/sync", "/api/compass/run"];
+// The connector endpoints, the scheduled bank sync and Compass's runs and nightly
+// reflection check their own bearer tokens; the browser session does not apply to them.
+const CONNECTOR_PATHS = [
+  "/api/mcp",
+  "/api/oauth/",
+  "/.well-known/",
+  "/api/money/sync",
+  "/api/compass/run",
+  "/api/compass/reflect",
+  "/api/compass/collect",
+];
 const PUBLIC_PATHS = ["/login", "/auth/", "/manifest.webmanifest", ...CONNECTOR_PATHS];
 
 /** Refreshes the Supabase session cookie and sends signed-out visitors to /login. */
