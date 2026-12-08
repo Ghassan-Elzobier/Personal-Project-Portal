@@ -85,6 +85,36 @@ from portal.tutor_sessions s,
   ) as a(kind, question, answer, dont_know, correct, confidence, thinking, feedback)
 where s.goal = 'Example: why tiling cuts memory traffic';
 
+-- Compass cards, made up, open on the suite's pinned day (2026-11-16). Today shows
+-- the three it is most sure of and "All 7 suggestions"; /compass lists them all.
+-- e2e/state-compass.spec.ts stores the cards it answers itself, through
+-- compass_store_cards as the scheduled run does, and closes them after; none of these.
+-- They expire a week after that day, so the database tests' own December days see none.
+insert into portal.compass_cards
+  (signal_id, kind, space, text, why, confidence, evidence_ids, action_op, action_args, created_at, expires_at, dedupe)
+values
+  ('recall-due', 'notify', 'work', 'A few recall cards are ready. A short review?',
+   'They came due today, and an early look keeps them easy.', 0.80, '{}', 'open', '{"href": "/study"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:recall-due'),
+  ('food-use-today', 'notify', 'life', 'The example stew is best eaten today. Have it for lunch?',
+   'It was cooked on Friday and keeps for three days.', 0.70, '{}', 'open', '{"href": "/life/kitchen"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:food-use-today'),
+  ('job-next-step', 'notify', 'work', 'Example Ltd''s application could use a next step. Take a look?',
+   'It has had no step for a while, and a short note keeps it warm.', 0.60, '{}', 'open',
+   '{"href": "/jobs?view=applications"}', '2026-11-16T07:00:00Z', '2026-11-23', 'seed:job-next-step'),
+  ('gym-lighter-week', 'question', 'life', 'Your example sessions have felt heavy. A lighter week?',
+   'The last three sessions were rated hard.', 0.20, '{}', 'gym.lighter-week', '{"day": "2026-11-16"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:gym-lighter-week'),
+  ('study-next-unit', 'notify', 'work', 'The next example unit is ready to start. Open it?',
+   'The last one was finished on Saturday.', 0.15, '{}', 'open', '{"href": "/study"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:study-next-unit'),
+  ('blocked-task', 'notify', 'work', 'An example to-do has waited on someone for a week. Nudge them?',
+   'It has been blocked since last Monday.', 0.14, '{}', 'open', '{"href": "/tasks"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:blocked-task'),
+  ('money-look', 'review', 'life', 'Example eating out is above its usual this month. A quick look?',
+   'It is a third over the monthly average so far.', 0.13, '{}', 'open', '{"href": "/life/money"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:money-look');
+
 -- Compass's scheduled runs, let in: the sha256 of the job key worked out from the
 -- suite's made-up CRON_SECRET (scripts/e2e-env.sh; src/lib/compass/runs.ts).
 insert into portal.job_keys (key_hash, scope, label)

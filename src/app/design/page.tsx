@@ -26,6 +26,7 @@ import { DailyBars } from "@/components/daily-bars";
 import { PortalMark } from "@/components/portal-mark";
 import { Donut } from "@/components/donut";
 import { TodoRow } from "@/components/todos";
+import { CompassCard } from "@/app/compass/compass-card";
 
 export const metadata: Metadata = { title: "Design" };
 export const dynamic = "force-dynamic";
@@ -376,6 +377,25 @@ export default async function DesignPage() {
           <ErrorNote title="Could not save" message="The connection dropped. Your change is still here; try again." />
           <Empty>Nothing due today. Pick something from Study.</Empty>
         </div>
+      </Section>
+
+      <Section
+        title="Compass card"
+        note="One suggestion from Compass (Today and /compass): what it offers, why it is there, one button to act and three quiet ways to leave it. An offer, never a demand; Dismiss asks for an optional reason."
+      >
+        <CompassCard
+          card={{
+            id: 0,
+            signalId: "recall-due",
+            space: "work",
+            text: "A few recall cards are ready. A short review over coffee?",
+            why: "They came due today, and an early look keeps them easy.",
+            confidence: 0.6,
+            actionOp: "open",
+            actionArgs: { href: "/study" },
+            createdAt: `${today}T07:00:00Z`,
+          }}
+        />
       </Section>
 
       <Section
