@@ -84,6 +84,7 @@ Rules that follow, enforced where a tool can:
 | Only `src/proxy.ts` uses `supabase/session`. | One place refreshes the session. | Yes |
 | Domain code never imports the connector or the portal layer. | Imports point down, so there are no cycles and each domain tests alone. | Yes |
 | No file-level import cycles. | Load order must not matter. | Yes (`import/no-cycle`) |
+| Compass (`src/lib/compass`) imports only reads: portal and Money modules listed in `COMPASS_PORTAL_READS` and `COMPASS_MONEY_READS`, never a portal or Money write. | Compass suggests and the owner's tap acts, through the existing server action (`.claude/rules/compass.md`). | Yes (`compass/read-only`) |
 | Server code gets "now" from `dates/clock.ts`. | Tests can pin the day; one place to reason about time zones. | Review |
 | A new migration takes "today" from its caller (`p_today`), never `current_date` or `now()::date`, except as the fallback `coalesce(p_today, current_date)`. | The database runs in UTC and cannot see the portal's clock or the suite's pinned day (#287, #311). | Yes (`npm run guard`, new migrations only) |
 | Server-only modules import `server-only`. | Secrets and service code never reach the browser bundle. | Build |

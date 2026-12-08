@@ -3,7 +3,8 @@
 # Claude Code
 
 - Skills: `/ship` (any change), `/design` (UI), `/refactor` (structure, no behaviour change),
-  `/migrate` (database), `/improve-factory` (the weekly self-improvement pass).
+  `/migrate` (database), `/compass-signal` (a new Compass signal), `/improve-factory` (the
+  weekly self-improvement pass).
 - Agents: `verifier`, `debugger`, and `rnd` for ideas, research or a design review
   (read-only; it answers in the session and files nothing).
 - Hooks format each file you edit, and the Stop hook runs the fast checks on your

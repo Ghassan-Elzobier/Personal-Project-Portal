@@ -390,6 +390,25 @@ It runs in GitHub Actions rather than as a routine because it needs several runs
 a day, limits only a workflow can set (a read-only token, a separate job that
 files), and a home in this repository like the rest of the factory.
 
+## Compass, built safely
+
+Compass is the portal's supportive helper: signals in code notice something
+(food best used today, a quiet study week), and the portal offers up to 3 cards a
+run. It suggests; the owner acts. The factory holds that line in three places:
+
+- **Rules:** `.claude/rules/compass.md` loads for every Compass path: suggest, never
+  act; numbers from code, not the model; a relaxed tone with no streaks, guilt,
+  scores or urgency; the card budget; Money read-only; and the study, food and
+  mentor boundaries.
+- **A lint rule:** `compass/read-only` (`eslint.config.mjs`) refuses any import in
+  `src/lib/compass` from `src/lib/portal` or `src/lib/money` that is not listed as
+  a read (`COMPASS_PORTAL_READS`, `COMPASS_MONEY_READS`), so a new write module is
+  blocked by default and a card's action can only ever run through the owner's tap.
+  `src/lib/ci/compass-read-only.test.ts` proves it fires.
+- **A skill:** `/compass-signal` scaffolds a new signal (its module, test, cooldown,
+  action and wording) and lists it in `docs/compass/signals.md`, the catalogue R&D
+  and `/improve-factory` read when deciding which signals earn their place.
+
 ## Fitting a Claude Max subscription
 
 Max has usage limits shared across chat, Claude Code, cloud sessions, GitHub
