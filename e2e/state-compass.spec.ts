@@ -1,14 +1,18 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+import { compassJobKey } from "../src/lib/compass/runs.ts";
 import { ownerDatabase } from "./owner-database";
 
 // Compass on Today and /compass. Today shows the three cards it is most sure of,
 // below Your day; /compass lists every open one. Each tap saves at once and after a
 // reload: acting runs the card's own server action (here, a lighter week) and closes
 // the card, Later hides it until tomorrow, Dismiss asks for an optional reason, and
-// Less like this dismisses it too. The cards are made up, in supabase/seed.sql: no
-// RPC makes one yet, so this test spends its four and a second local run needs
-// `supabase db reset`. The lighter week it takes is put back after.
+// Less like this dismisses it too. Today's three come from supabase/seed.sql; the
+// four this test answers it stores itself through compass_store_cards, as the
+// scheduled run does (the anon key, no session, the job key in x-compass-job), with
+// dedupe keys unique to the run. After, it dismisses any of its own still open and
+// puts back the lighter week it took, so a second run starts as the first did.
 
 test.setTimeout(120_000);
 
@@ -27,6 +31,56 @@ const ON_TODAY = [
 ];
 
 type OpenCard = { id: number; text: string };
+
+/** This run's four cards, less sure than any seeded one, so Today's three stay the same. */
+function ownCards(run: string) {
+  const expires_at = "2026-11-23"; // a week after the pinned day
+  const made = (
+    signal_id: string,
+    kind: string,
+    space: string,
+    text: string,
+    confidence: number,
+    op: string,
+    args: object,
+    name: string,
+  ) => ({
+    signal_id,
+    kind,
+    space,
+    text,
+    why: `A made-up card for the ${name} test.`,
+    confidence,
+    evidence_ids: [],
+    action_op: op,
+    action_args: args,
+    expires_at,
+    dedupe: `e2e:${name}:${run}`,
+  });
+  return [
+    made("gym-lighter-week", "question", "life", ACT, 0.12, "gym.lighter-week", { day: TODAY }, "act"),
+    made("recall-due", "notify", "work", SNOOZE, 0.11, "open", { href: "/study" }, "snooze"),
+    made("blocked-task", "notify", "work", DISMISS, 0.1, "open", { href: "/tasks" }, "dismiss"),
+    made("money-look", "review", "life", LESS, 0.09, "open", { href: "/life/money" }, "less"),
+  ];
+}
+
+/** Stores cards as the scheduled Compass run does: at most 3 a call. */
+async function storeAsCompassRun(cards: object[]) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const secret = process.env.CRON_SECRET;
+  if (!url || !anonKey || !secret) throw new Error("Run the suite through `npm run test:e2e`, which sets CRON_SECRET.");
+  const job = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { "x-compass-job": compassJobKey(secret) } },
+  });
+  for (let i = 0; i < cards.length; i += 3) {
+    const { data, error } = await job.rpc("compass_store_cards", { p_cards: cards.slice(i, i + 3) });
+    if (error) throw new Error(`The database refused 'compass_store_cards': ${error.message}`);
+    expect(data, "every card was stored").toBe(cards.slice(i, i + 3).length);
+  }
+}
 
 const card = (page: Page, text: string) => page.getByRole("article", { name: text, exact: true });
 
@@ -53,17 +107,27 @@ test("Compass cards sit below Your day, and acting, Later, Dismiss and Less like
   const read = await db.call<{ profile: Record<string, unknown> | null }>("life_read", { p_since: TODAY });
   const before = read.profile ?? {};
   const gym = (before.gym ?? {}) as Record<string, unknown>;
-  await db.call("life_save_profile", { p_data: { ...before, gym: { ...gym, lighterWeek: null } } });
-  const open = await db.call<OpenCard[]>("compass_open_cards", { p_today: TODAY });
+  const mine = [ACT, SNOOZE, DISMISS, LESS];
+  // Close what an earlier run cut short left open, so each text names one card.
+  const dismissMine = async (day: string) => {
+    for (const c of await db.call<OpenCard[]>("compass_open_cards", { p_today: day }))
+      if (mine.includes(c.text)) await db.call("compass_record_feedback", { p_card: c.id, p_outcome: "dismissed" });
+  };
+  let open: OpenCard[] = [];
   const id = (text: string) => {
     const found = open.find((c) => c.text === text);
-    expect(found, `the seed has the card '${text}'`).toBeTruthy();
+    expect(found, `the card '${text}' is open`).toBeTruthy();
     return found!.id;
   };
   const closed = (text: string) =>
     db.call<boolean>("compass_record_feedback", { p_card: id(text), p_outcome: "acted" });
 
   try {
+    await dismissMine(TODAY);
+    await storeAsCompassRun(ownCards(`${Date.now()}`));
+    await db.call("life_save_profile", { p_data: { ...before, gym: { ...gym, lighterWeek: null } } });
+    open = await db.call<OpenCard[]>("compass_open_cards", { p_today: TODAY });
+
     // Today: three calm cards, under the day's plan, never above it.
     await page.goto("/");
     const section = page.getByRole("region", { name: "If you fancy it" });
@@ -137,6 +201,9 @@ test("Compass cards sit below Your day, and acting, Later, Dismiss and Less like
       await noSideways(page);
     }
   } finally {
+    // The snoozed card is open again tomorrow: dismiss it, and any other still open.
+    await dismissMine(TODAY);
+    await dismissMine("2026-11-17");
     await db.call("life_save_profile", { p_data: before });
   }
 });

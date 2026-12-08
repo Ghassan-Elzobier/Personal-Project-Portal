@@ -86,9 +86,9 @@ from portal.tutor_sessions s,
 where s.goal = 'Example: why tiling cuts memory traffic';
 
 -- Compass cards, made up, open on the suite's pinned day (2026-11-16). Today shows
--- the three it is most sure of; /compass lists them all. The four least sure are
--- e2e/state-compass.spec.ts's own, which it acts on, snoozes and dismisses: no RPC
--- makes a card yet, so they live here, and a second local run needs `supabase db reset`.
+-- the three it is most sure of and "All 7 suggestions"; /compass lists them all.
+-- e2e/state-compass.spec.ts stores the cards it answers itself, through
+-- compass_store_cards as the scheduled run does, and closes them after; none of these.
 -- They expire a week after that day, so the database tests' own December days see none.
 insert into portal.compass_cards
   (signal_id, kind, space, text, why, confidence, evidence_ids, action_op, action_args, created_at, expires_at, dedupe)
@@ -102,18 +102,18 @@ values
   ('job-next-step', 'notify', 'work', 'Example Ltd''s application could use a next step. Take a look?',
    'It has had no step for a while, and a short note keeps it warm.', 0.60, '{}', 'open',
    '{"href": "/jobs?view=applications"}', '2026-11-16T07:00:00Z', '2026-11-23', 'seed:job-next-step'),
-  ('gym-lighter-week', 'question', 'life', 'Example: a lighter week might suit you. Take one?',
-   'A made-up card for the act test.', 0.20, '{}', 'gym.lighter-week', '{"day": "2026-11-16"}',
-   '2026-11-16T07:00:00Z', '2026-11-23', 'e2e:act'),
-  ('recall-due', 'notify', 'work', 'Example: a card to leave for later.',
-   'A made-up card for the snooze test.', 0.15, '{}', 'open', '{"href": "/study"}',
-   '2026-11-16T07:00:00Z', '2026-11-23', 'e2e:snooze'),
-  ('blocked-task', 'notify', 'work', 'Example: a card to dismiss.',
-   'A made-up card for the dismiss test.', 0.14, '{}', 'open', '{"href": "/tasks"}',
-   '2026-11-16T07:00:00Z', '2026-11-23', 'e2e:dismiss'),
-  ('money-look', 'review', 'life', 'Example: a card to see less of.',
-   'A made-up card for the less-like-this test.', 0.13, '{}', 'open', '{"href": "/life/money"}',
-   '2026-11-16T07:00:00Z', '2026-11-23', 'e2e:less');
+  ('gym-lighter-week', 'question', 'life', 'Your example sessions have felt heavy. A lighter week?',
+   'The last three sessions were rated hard.', 0.20, '{}', 'gym.lighter-week', '{"day": "2026-11-16"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:gym-lighter-week'),
+  ('study-next-unit', 'notify', 'work', 'The next example unit is ready to start. Open it?',
+   'The last one was finished on Saturday.', 0.15, '{}', 'open', '{"href": "/study"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:study-next-unit'),
+  ('blocked-task', 'notify', 'work', 'An example to-do has waited on someone for a week. Nudge them?',
+   'It has been blocked since last Monday.', 0.14, '{}', 'open', '{"href": "/tasks"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:blocked-task'),
+  ('money-look', 'review', 'life', 'Example eating out is above its usual this month. A quick look?',
+   'It is a third over the monthly average so far.', 0.13, '{}', 'open', '{"href": "/life/money"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:money-look');
 
 -- Compass's scheduled runs, let in: the sha256 of the job key worked out from the
 -- suite's made-up CRON_SECRET (scripts/e2e-env.sh; src/lib/compass/runs.ts).
