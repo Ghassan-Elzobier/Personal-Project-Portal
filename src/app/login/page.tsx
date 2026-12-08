@@ -29,7 +29,7 @@ export default async function LoginPage({
     <div className="mx-auto mt-16 max-w-md">
       <div className="space-y-6 card p-8">
         <div className="space-y-2">
-          <PortalMark className="mb-4 h-16 w-12" />
+          <PortalMark className="mb-4 size-16" />
           <p className="eyebrow">Study and rendering progress</p>
           <h1 className="text-3xl font-bold">Sign in</h1>
           <p className="subtext">Mentors: use the email you were invited with.</p>
