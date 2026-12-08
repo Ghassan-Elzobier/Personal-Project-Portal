@@ -84,3 +84,8 @@ from portal.tutor_sessions s,
     ('check', 'What limits the kernel before tiling?', 'The arithmetic', false, false, 90::smallint, 'It does a lot of multiplying.', 'Close, but the limit is how fast the data arrives.')
   ) as a(kind, question, answer, dont_know, correct, confidence, thinking, feedback)
 where s.goal = 'Example: why tiling cuts memory traffic';
+
+-- Compass's scheduled runs, let in: the sha256 of the job key worked out from the
+-- suite's made-up CRON_SECRET (scripts/e2e-env.sh; src/lib/compass/runs.ts).
+insert into portal.job_keys (key_hash, scope, label)
+values ('e4d778cf2ddf6423ed15926fa011549cbacd60bb16c3c19163cafa89e65a9a32', 'compass', 'Compass runs');

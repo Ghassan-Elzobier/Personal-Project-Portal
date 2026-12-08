@@ -1,0 +1,57 @@
+import "server-only";
+import { anonClient } from "../supabase/anon";
+import { createClient } from "../supabase/server";
+import type { cardRows } from "./runs";
+
+// Compass's own rows: the run's state, its cards, and the job key's registration
+// (supabase/migrations/20261208173000_compass_runs.sql). Nothing here touches the
+// owner's data. Refusals and failures come back as a CompassStoreError with a code.
+
+export class CompassStoreError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+  ) {
+    super(message);
+  }
+}
+
+function fail(name: string, error: { code?: string; message: string }): never {
+  throw new CompassStoreError(
+    `Compass '${name}' failed`,
+    error.code === "42501" ? "REFUSED" : (error.code ?? "UNKNOWN"),
+  );
+}
+
+/** The known cards and waiting events: as the owner, or inside a run as the job (read-only). */
+export async function readRun(today: string): Promise<unknown> {
+  const { data, error } = await (await createClient()).rpc("compass_run_read", { p_today: today });
+  if (error) fail("compass_run_read", error);
+  return data;
+}
+
+/** Stores a run's cards (a repeat is skipped) and takes the events up to `upto`. Only a run's job key may. */
+export async function storeCards(cards: ReturnType<typeof cardRows>, upto: number | null): Promise<number> {
+  const { data, error } = await anonClient().rpc("compass_store_cards", { p_cards: cards, p_events_upto: upto });
+  if (error) fail("compass_store_cards", error);
+  return Number(data ?? 0);
+}
+
+/** Whether the job key with this sha256 is registered. The owner's session only. */
+export async function jobKeyRegistered(hash: string): Promise<boolean> {
+  const { data, error } = await (await createClient()).rpc("compass_job_registered", { p_hash: hash });
+  if (error) fail("compass_job_registered", error);
+  return data === true;
+}
+
+/** Registers the job key's sha256, replacing an older one. The owner's session only. */
+export async function registerJobKey(hash: string): Promise<void> {
+  const { error } = await (
+    await createClient()
+  ).rpc("job_key_set", {
+    p_hash: hash,
+    p_scope: "compass",
+    p_label: "Compass runs",
+  });
+  if (error) fail("job_key_set", error);
+}

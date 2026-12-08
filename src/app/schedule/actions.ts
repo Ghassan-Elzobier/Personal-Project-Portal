@@ -2,6 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth/access";
+import { registerRuns } from "@/lib/compass/run";
+import { cronSecret } from "@/lib/config/env";
+import { reportCaught } from "@/lib/errors/report-caught";
 import * as ops from "@/lib/portal/operations";
 import { createClient } from "@/lib/supabase/server";
 
@@ -74,4 +77,19 @@ export async function disconnectGoogle(): Promise<void> {
   const supabase = await createClient();
   await supabase.rpc("clear_google_connection");
   revalidatePath("/schedule");
+}
+
+/** Lets Compass's scheduled runs in: registers this deployment's job key, worked out from CRON_SECRET. */
+export async function turnOnCompassRuns(): Promise<ActionResult> {
+  await requireOwner();
+  const secret = cronSecret();
+  if (!secret) return { error: "Add CRON_SECRET in Vercel first, then redeploy." };
+  try {
+    await registerRuns(secret);
+  } catch (e) {
+    await reportCaught(e, { route: "/schedule", context: "compass runs" });
+    return { error: "Compass could not be turned on. Try again in a minute." };
+  }
+  revalidatePath("/schedule");
+  return {};
 }
