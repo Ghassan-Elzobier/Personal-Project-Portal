@@ -15,7 +15,7 @@
 -- The owner makes the key once on /compass ("Let R&D see Compass's counts"), and it
 -- goes into the GitHub Actions secret COMPASS_METRICS_KEY.
 --
--- Expand only: a wider scope check and two new functions.
+-- Expand only: a wider scope check and three new functions.
 
 alter table portal.job_keys drop constraint job_keys_scope_check;
 alter table portal.job_keys add constraint job_keys_scope_check
@@ -126,7 +126,25 @@ begin
 end;
 $function$;
 
+-- Stops R&D reading the counts: forgets its key. The owner's session only.
+create function public.compass_metrics_key_forget()
+returns void
+language plpgsql
+volatile
+security definer
+set search_path to ''
+as $function$
+begin
+  if not coalesce(portal.is_owner(auth.uid()), false) then
+    raise exception 'Only the owner can do this.' using errcode = '42501';
+  end if;
+  delete from portal.job_keys where scope = 'compass-metrics';
+end;
+$function$;
+
 revoke all on function public.compass_metrics(text, date, integer) from public;
+revoke all on function public.compass_metrics_key_forget() from public, anon;
+grant execute on function public.compass_metrics_key_forget() to authenticated;
 revoke all on function public.compass_metrics_key() from public, anon;
 -- The brief's script calls with the anon key and the metrics key as an argument.
 grant execute on function public.compass_metrics(text, date, integer) to anon, authenticated;

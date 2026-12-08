@@ -8,7 +8,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(16);
+select plan(19);
 
 create function pg_temp.make_user(p_email text)
 returns uuid
@@ -113,6 +113,8 @@ select throws_ok($$ select public.compass_metrics('made-up-metrics-key', '2026-1
   'Given another member, When they read the counts, Then it is refused');
 select throws_ok($$ select public.compass_metrics_key() $$, '42501', null,
   'Given another member, When they ask whether the key is registered, Then it is refused');
+select throws_ok($$ select public.compass_metrics_key_forget() $$, '42501', null,
+  'Given another member, When they forget the key, Then it is refused');
 
 select pg_temp.act_as_anon();
 select throws_ok($$ select public.compass_metrics('metrics-live', '2026-12-08') $$, '42501', null,
@@ -155,6 +157,15 @@ select throws_ok($$ select public.compass_metrics('made-up-metrics-key', '2026-1
 reset role;
 select ok((select last_used_at is not null from portal.job_keys where scope = 'compass-metrics'),
   'Given the key read the counts, When the key is looked at, Then it says when it last read');
+
+-- The owner stops it.
+select pg_temp.act_as((select v from fx where k = 'owner'));
+select public.compass_metrics_key_forget();
+select is(public.compass_metrics_key() ->> 'registered', 'false',
+  'Given the owner forgot the key, When they ask, Then it is not registered');
+select pg_temp.act_as_anon();
+select throws_ok($$ select public.compass_metrics('made-up-metrics-key', '2026-12-08') $$, '42501', null,
+  'Given a forgotten key, When it reads the counts, Then it is refused');
 
 select * from finish();
 rollback;
