@@ -27,6 +27,7 @@ export const OWNER_PAGES: { path: string; heading: RegExp }[] = [
   { path: "/", heading: /./ },
   { path: "/schedule", heading: /Schedule/i },
   { path: "/compass", heading: /Compass/i },
+  { path: "/compass/memory", heading: /What Compass remembers/i },
   { path: "/study", heading: /Study/i },
   { path: "/study/learn", heading: /Learn/i },
   { path: "/study/graph", heading: /Knowledge graph/i },

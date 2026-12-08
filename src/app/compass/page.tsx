@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireOwner } from "@/lib/auth/access";
 import { loadCompass } from "@/lib/portal/compass";
 import { Empty, ErrorNote, PageHeader } from "@/components/ui";
@@ -16,7 +17,10 @@ export default async function CompassPage() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Suggestions" title="Compass">
-        A few ideas Compass noticed. Take any that help, and leave the rest.
+        A few ideas Compass noticed. Take any that help, and leave the rest.{" "}
+        <Link href="/compass/memory" className="link">
+          What Compass remembers
+        </Link>
       </PageHeader>
       {loaded.error !== undefined ? (
         <ErrorNote message={loaded.error} />
