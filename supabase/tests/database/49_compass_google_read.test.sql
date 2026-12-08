@@ -1,4 +1,4 @@
--- Suite: a Compass run reads the Google connection (20261208200000_compass_google_read.sql)
+-- Suite: a Compass run reads the Google connection (20261208210000_compass_google_read.sql)
 --
 -- compass_google_connection() answers only the scheduled run: the Compass job key in a
 -- read-only transaction reads the owner's Google connection, so its schedule has the
