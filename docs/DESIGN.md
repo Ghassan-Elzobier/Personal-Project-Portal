@@ -74,15 +74,14 @@ with `space="life"`.
 
 ## Brand mark
 
-The portal mark is a portal you look into: a round, lit disc with its night mouth set low
-and to the right, so the rim is a thick lip catching the light at the top left and a thin
-edge in shade at the bottom right, with a gold four-pointed star inside (the long points up
-and down, like ✨), on a transparent background. It follows the usual favicon rules: drawn
-for a 16 px tab first, in flat shapes (two blues, night and two golds; no gradients, glows
-or outlines), every part at least 2 px wide at 16 px, filling the square, and holding on
-light and dark tabs. Detail that a tab would blur (rippling lines and specks of space in
-the mouth, light on the lip and the rim, the star's glint, two sparkles) only appears from
-48 px.
+The portal mark is a swirl you fall into: a round night disc with two arms of blue light
+winding inward to a gold four-pointed star (the long points up and down, like ✨), on a
+transparent background. It follows the usual favicon rules: drawn for a 16 px tab first,
+in flat shapes (night, blue and two golds; no gradients, glows or outlines), every part at
+least 2 px wide at 16 px, and filling the square. On a light tab the whole disc shows; on
+a dark one the night disc melts into the tab and the blue arms carry the shape. Detail
+that a tab would blur (specks of space, a lit edge on each arm, the star's glint, two
+sparkles) only appears from 48 px.
 
 `src/app/icon.svg` is the favicon: the flat shapes, with the detail switched on by a media
 query when it is drawn 48 px or wider. The other icons are rendered from the same drawing
@@ -93,9 +92,9 @@ the disc inside the middle 80% for Android's crop, and `src/app/apple-icon.png` 
 `PortalMark` (`src/components/portal-mark.tsx`) is the detailed drawing inline, so it can
 move in the header and on the sign-in page. It is round, so give it a square box: 21 px in
 the phone header, so the bar still fits on one line at 360 px. Its colours and motion are
-in `globals.css` (the ripples turn, the star shines, the sparkles and specks twinkle) and it
-holds still for reduced motion. Change the drawing in both places, then re-render the PNGs
-and the ICO from it.
+in `globals.css` (the arms turn slowly inward, the star shines, the sparkles and specks
+twinkle) and it holds still for reduced motion. Change the drawing in both places, then
+re-render the PNGs and the ICO from it.
 
 ## Known debt
 

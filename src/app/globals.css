@@ -236,34 +236,27 @@ dialog.sheet::backdrop {
   }
 }
 
-/* The portal mark (src/components/portal-mark.tsx): the ripples in its mouth turn, the star
+/* The portal mark (src/components/portal-mark.tsx): its arms turn slowly inward, the star
    shines, the sparkles and the specks of space twinkle. A still frame (reduced motion,
    screenshots) shows the mark as drawn. Its colours are its own artwork, named here. */
 .portal-mark {
-  --portal-rim: #5b7cff;
-  --portal-rim-lit: #86a8ff;
-  --portal-mouth: #120b3d;
-  --portal-shimmer: #e8f0ff;
+  --portal-night: #120b3d;
+  --portal-arm: #5b7cff;
+  --portal-arm-lit: #8fb8ff;
+  --portal-speck: #e8f0ff;
   --portal-star-light: #ffe9a8;
   --portal-star-dark: #eaa53c;
   --portal-glint: #fffbe8;
   --portal-sparkle: #fff1c2;
 }
-.portal-ripple,
+.portal-arms,
 .portal-star,
 .portal-sparkle {
   transform-box: fill-box;
   transform-origin: center;
 }
-.portal-ripple {
-  animation: portal-turn 24s linear infinite;
-}
-.portal-ripple-1 {
-  animation-duration: 31s;
-  animation-direction: reverse;
-}
-.portal-ripple-2 {
-  animation-duration: 19s;
+.portal-arms {
+  animation: portal-turn 18s linear infinite reverse;
 }
 .portal-star {
   animation: portal-shine 3.2s ease-in-out infinite alternate;
