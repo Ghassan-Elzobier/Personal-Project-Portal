@@ -2,22 +2,35 @@ import "server-only";
 import { timeZone } from "../config/env";
 import { now } from "../dates/clock";
 import { dateIn, zonedParts } from "../dates/week";
+import { askClaudeUsage, claudeReady } from "../ai/claude";
 import { keyHash } from "../money/keys";
 import { runAsCompassJob } from "../supabase/job";
-import { collectCards } from "./collect";
+import { cardRoom, collectCandidates } from "./collect";
+import { composeCards, type Composed } from "./compose";
 import { loadSnapshot } from "./load";
 import { cardRows, compassJobKey, parseRunRead, runReason, type Slot } from "./runs";
-import { CompassStoreError, jobKeyRegistered, readRun, registerJobKey, storeCards } from "./store";
+import { monthOf } from "./spend";
+import {
+  CompassStoreError,
+  jobKeyRegistered,
+  readRun,
+  readSpend,
+  recordSpend,
+  registerJobKey,
+  storeCards,
+} from "./store";
 
 // One scheduled Compass run (/api/compass/run): read what Compass already said and the
 // events waiting, decide whether this hour acts (runs.ts), build today's snapshot from
-// Today's own reads, keep the few cards worth showing (collectCards), and store them.
-// No model is asked. Called twice in the same hour, it stores nothing new: the cards
+// Today's own reads, find the cards worth showing (collectCandidates), let the composer
+// pick, rank and word the few to store (compose.ts: one Claude call, checked by code,
+// within the month's spend cap; without a key, over the cap or on any failure, the
+// code's own cards), and store them. Called twice in the same hour, it stores nothing new: the cards
 // it made are known by then, and their dedupe keys are skipped by the database.
 
 export type RunResult =
   | { ran: false; code: "NOT_NOW" | "NOT_REGISTERED" }
-  | { ran: true; reason: Slot | "events"; cards: number; stored: number };
+  | { ran: true; reason: Slot | "events"; cards: number; stored: number; by: Composed["by"]; why?: Composed["why"] };
 
 export async function runCompass(cronSecret: string): Promise<RunResult> {
   return runAsCompassJob(compassJobKey(cronSecret), async () => {
@@ -34,9 +47,19 @@ export async function runCompass(cronSecret: string): Promise<RunResult> {
     const reason = runReason(zonedParts(at, tz).minutes, events);
     if (!reason) return { ran: false, code: "NOT_NOW" };
 
-    const cards = collectCards(await loadSnapshot(), known);
+    const snapshot = await loadSnapshot();
+    const month = monthOf(date);
+    const composed = await composeCards(
+      { snapshot, candidates: collectCandidates(snapshot, known), known, room: cardRoom(known) },
+      {
+        ask: claudeReady() ? askClaudeUsage : null,
+        spent: () => readSpend(month),
+        record: (r) => recordSpend(month, r),
+      },
+    );
+    const { cards, by, why } = composed;
     const stored = await storeCards(cardRows(cards), events.at(-1)?.id ?? null);
-    return { ran: true, reason, cards: cards.length, stored };
+    return { ran: true, reason, cards: cards.length, stored, by, ...(why ? { why } : {}) };
   });
 }
 

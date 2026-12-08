@@ -34,15 +34,33 @@ function cooling(signal: Signal, known: KnownCard[], today: string): boolean {
   return known.some((k) => k.signalId === signal.id && k.createdOn > since);
 }
 
+/** How many new cards fit beside the ones still open. */
+export function cardRoom(known: readonly KnownCard[]): number {
+  return Math.max(0, MAX_CARDS - known.filter((k) => k.open).length);
+}
+
 export function collectCards(
   snapshot: Snapshot,
   known: KnownCard[],
   signals: readonly Signal[] = SIGNALS,
   quiet = QUIET,
 ): CandidateCard[] {
+  return collectCandidates(snapshot, known, signals, quiet).slice(0, cardRoom(known));
+}
+
+/**
+ * Every card that passes the rules, most confident first, before the budget cuts them
+ * to the room left: the composer (compose.ts) picks among these, and collectCards keeps
+ * the first that fit when it doesn't. Empty in quiet hours or with no room.
+ */
+export function collectCandidates(
+  snapshot: Snapshot,
+  known: KnownCard[],
+  signals: readonly Signal[] = SIGNALS,
+  quiet = QUIET,
+): CandidateCard[] {
   if (inQuietHours(snapshot.now, quiet)) return [];
-  const room = MAX_CARDS - known.filter((k) => k.open).length;
-  if (room <= 0) return [];
+  if (cardRoom(known) <= 0) return [];
   const seen = new Set(known.map((k) => k.dedupe));
 
   const cards: CandidateCard[] = [];
@@ -68,5 +86,5 @@ export function collectCards(
     cards.push(card);
   }
   // Array.prototype.sort is stable, so equal confidence keeps the signal list's order.
-  return cards.sort((a, b) => b.confidence - a.confidence).slice(0, room);
+  return cards.sort((a, b) => b.confidence - a.confidence);
 }

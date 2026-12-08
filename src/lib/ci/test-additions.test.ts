@@ -106,3 +106,10 @@ test("the guard's filter lets appended unit tests and specs through, never scree
   // A test file that is not only an addition still needs the label.
   assert.equal(protectedChanges(changes, () => false).touched.length, 6);
 });
+
+test("Compass's evals are acceptance checks: a changed scenario needs the label, and none is appendable", async () => {
+  const { isAppendable, isProtected } = await import("./test-additions.ts");
+  assert.equal(isProtected("e2e/compass-evals/scenarios.ts"), true);
+  assert.equal(isProtected("e2e/compass-evals/evals.ts"), true);
+  assert.equal(isAppendable("e2e/compass-evals/scenarios.ts"), false);
+});

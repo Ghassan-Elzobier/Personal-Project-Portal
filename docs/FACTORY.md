@@ -408,6 +408,15 @@ run. It suggests; the owner acts. The factory holds that line in three places:
 - **A skill:** `/compass-signal` scaffolds a new signal (its module, test, cooldown,
   action and wording) and lists it in `docs/compass/signals.md`, the catalogue R&D
   and `/improve-factory` read when deciding which signals earn their place.
+- **The composer and its evals:** a run may ask Claude once (`src/lib/compass/compose.ts`)
+  to pick, rank and word the code's cards, and add one card joining work and life. Code
+  checks every answer (evidence ids, numbers, tone, food rules, instructions echoed from
+  outside text) and stores the code's own cards when anything fails. Spend is kept in
+  `portal.compass_spend`: Sonnet below $16 a month, Haiku from $16, nothing from $20
+  (`src/lib/compass/spend.ts`). `e2e/compass-evals/` holds made-up days with the cards a
+  run must and must never store, including a payee name that gives instructions;
+  `npm run compass:eval` runs them against `e2e/fake-claude.mjs`, and `npm test` runs it
+  in CI. The guard protects them like any other acceptance check.
 
 ## Fitting a Claude Max subscription
 

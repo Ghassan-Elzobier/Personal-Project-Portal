@@ -4,7 +4,14 @@
 // tests passes, and anything the reader can't be sure of falls back to the label.
 
 /** The acceptance checks: changing or deleting one needs the owner's label. */
-const PROTECTED = [/\.test\.ts$/, /^e2e\/.+\.spec\.ts$/, /^e2e\/__screenshots__\//, /^supabase\/tests\//];
+const PROTECTED = [
+  /\.test\.ts$/,
+  /^e2e\/.+\.spec\.ts$/,
+  /^e2e\/__screenshots__\//,
+  /^supabase\/tests\//,
+  // Compass's evals: scenarios with the cards a run must and must never store, and their runner.
+  /^e2e\/compass-evals\//,
+];
 
 /**
  * The files where new tests may be appended without the label. Screenshots and

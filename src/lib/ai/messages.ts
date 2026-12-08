@@ -26,9 +26,21 @@ export type AiCode =
   | "BAD_REPLY"
   | `HTTP_${number}`;
 
+/** What a call used, from the answer's `usage`: billed tokens, by kind. */
+export type Usage = {
+  input: number;
+  output: number;
+  /** Written to the prompt cache (cache_creation_input_tokens). */
+  cacheWrite: number;
+  /** Read from the prompt cache (cache_read_input_tokens). */
+  cacheRead: number;
+};
+
 /** A request that failed, as a code only: production errors become public issues. */
 export class AiError extends Error {
   readonly code: AiCode;
+  /** What the call used, when the API answered (a refusal or a cut-off answer is still billed). */
+  usage: Usage | null = null;
   constructor(code: AiCode) {
     super(`AI:${code}`);
     this.name = "AiError";
@@ -49,6 +61,11 @@ export type JsonAsk = {
   effort: "low" | "medium" | "high";
   /** Haiku 5.5 can answer without thinking at high effort or below; Sonnet and Opus 5.5 refuse "disabled". */
   thinking?: "disabled";
+  /**
+   * A stable start to the system prompt, the same on every call, sent first and marked
+   * for the prompt cache (5 minutes); `system` follows it. At least 512 tokens to be cached.
+   */
+  cachedSystem?: string;
 };
 
 export type Connection = { key: string | null; base: string };
@@ -58,7 +75,12 @@ export function jsonRequest(ask: JsonAsk) {
   return {
     model: ask.model,
     max_tokens: ask.maxTokens,
-    system: ask.system,
+    system: ask.cachedSystem
+      ? [
+          { type: "text", text: ask.cachedSystem, cache_control: { type: "ephemeral" } },
+          { type: "text", text: ask.system },
+        ]
+      : ask.system,
     messages: [{ role: "user", content: ask.user }],
     ...(ask.thinking ? { thinking: { type: ask.thinking } } : {}),
     output_config: { effort: ask.effort, format: { type: "json_schema", schema: ask.schema } },
@@ -67,6 +89,7 @@ export function jsonRequest(ask: JsonAsk) {
 
 type Reply = {
   stop_reason?: string;
+  usage?: Record<string, unknown>;
   content?: { type?: string; text?: unknown }[];
   error?: { type?: string; message?: unknown };
 };
@@ -94,8 +117,34 @@ export function readReply(status: number, body: unknown): unknown {
   throw new AiError(`HTTP_${status}`);
 }
 
+/** The tokens an answer says it used, or null when it says nothing. */
+export function readUsage(body: unknown): Usage | null {
+  const u = (body as Reply | null)?.usage;
+  if (!u || typeof u !== "object") return null;
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+  return {
+    input: n(u.input_tokens),
+    output: n(u.output_tokens),
+    cacheWrite: n(u.cache_creation_input_tokens),
+    cacheRead: n(u.cache_read_input_tokens),
+  };
+}
+
 /** Asks Claude once and returns its JSON. Throws AiError; never retries, so a tap costs one call. */
 export async function askJson(ask: JsonAsk, connection: Connection, fetcher: typeof fetch = fetch): Promise<unknown> {
+  return (await askJsonUsage(ask, connection, fetcher)).answer;
+}
+
+/**
+ * askJson, with what the call used beside the answer, for callers that keep the books
+ * on their spend. A failed call that the API still answered carries its usage on the
+ * AiError, since it is billed too.
+ */
+export async function askJsonUsage(
+  ask: JsonAsk,
+  connection: Connection,
+  fetcher: typeof fetch = fetch,
+): Promise<{ answer: unknown; usage: Usage | null }> {
   if (!connection.key) throw new AiError("NO_KEY");
   let res: Response;
   try {
@@ -119,7 +168,13 @@ export async function askJson(ask: JsonAsk, connection: Connection, fetcher: typ
   } catch {
     if (res.ok) throw new AiError("BAD_REPLY");
   }
-  return readReply(res.status, body);
+  const usage = readUsage(body);
+  try {
+    return { answer: readReply(res.status, body), usage };
+  } catch (e) {
+    if (e instanceof AiError) e.usage = usage;
+    throw e;
+  }
 }
 
 /** What the owner is told when Claude could not help, worded as what to do next. */

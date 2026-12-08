@@ -13,3 +13,11 @@ counts key on it. Rules for all of them: `.claude/rules/compass.md`.
 | `job-next-step` | work | A job application's next step that is due (`src/lib/portal/attention.ts`) | The role (`open`) | 2 days | `src/lib/compass/signals/job-next-step.ts` |
 | `recall-due` | work | Recall cards due by today (`src/lib/portal/attention.ts`) | A short session on Study (`open`) | 1 day | `src/lib/compass/signals/recall-due.ts` |
 | `gym-lighter-week` | life | A lighter gym week is due (`src/lib/life/gym/deload.ts`) | Taking a lighter week (`gym.lighter-week`) | 14 days | `src/lib/compass/signals/gym-lighter-week.ts` |
+
+The composer (`src/lib/compass/compose.ts`) may add one card of its own a run, never
+more, with the id below. It rests on at least one work fact and one life fact the code
+gave it, opens the first one's page, and is checked like every other card.
+
+| Id | Space | Notices | Offers (action) | Cooldown | Module |
+| --- | --- | --- | --- | --- | --- |
+| `compass-cross` | either | A link between a work fact and a life fact today, found by the composer | The first fact's page (`open`) | 1 day | `src/lib/compass/compose.ts` |
