@@ -12,7 +12,9 @@ const CONNECTOR_PATHS = [
   "/api/compass/reflect",
   "/api/compass/collect",
 ];
-const PUBLIC_PATHS = ["/login", "/auth/", "/manifest.webmanifest", ...CONNECTOR_PATHS];
+// The service worker (public/sw.js) is fetched by the browser itself, with no page to
+// redirect: it must load signed out too, and holds nothing private.
+const PUBLIC_PATHS = ["/login", "/auth/", "/manifest.webmanifest", "/sw.js", ...CONNECTOR_PATHS];
 
 /** Refreshes the Supabase session cookie and sends signed-out visitors to /login. */
 export async function updateSession(request: NextRequest) {

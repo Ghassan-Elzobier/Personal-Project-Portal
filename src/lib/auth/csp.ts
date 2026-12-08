@@ -31,6 +31,9 @@ export function contentSecurityPolicy(nonce: string, dev: boolean): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "connect-src 'self'",
+    // The service worker Compass's pushes need (public/sw.js): 'strict-dynamic' above
+    // would otherwise refuse it, as it ignores 'self' for scripts.
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",

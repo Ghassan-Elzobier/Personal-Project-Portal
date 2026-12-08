@@ -41,7 +41,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { briefSection as compassSection, cardTextIn } from "../src/lib/compass/metrics.ts";
+import { briefSection as compassSection, cardTextIn, pushLine } from "../src/lib/compass/metrics.ts";
 import { historySection, pagesSection, requestSection } from "../src/lib/rnd/brief.ts";
 import {
   alreadyBuilt,
@@ -268,6 +268,7 @@ async function evidencePart(focus) {
     if (kind === "compass") {
       const read = await readCompassMetrics();
       lines.push(...compassSection(read.metrics ?? null, read.problem));
+      if (read.metrics) lines.push(pushLine(read.push), "");
     }
   }
   return lines;

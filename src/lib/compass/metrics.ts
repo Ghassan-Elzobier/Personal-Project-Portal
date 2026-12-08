@@ -164,3 +164,26 @@ const CARD_QUOTE = /\bcards?\b[^\n"“”]{0,60}\b(?:said|says|read|reads|wrote|
 export function cardTextIn(text: string): boolean {
   return CARD_FIELDS.test(text) || CARD_QUOTE.test(text);
 }
+
+// ---------------------------------------------------------------------------
+// Push (supabase/migrations/20261208230000_compass_push.sql): how often the owner
+// turned Compass's push on and off (the opt-outs), and how many pushes went out, over
+// the same window. Counts only. compass_metrics adds them when asked with p_push.
+// ---------------------------------------------------------------------------
+
+export type PushCounts = { turnedOn: number; turnedOff: number; sent: number };
+
+/** The answer's push counts, or null when it has none (an older database, or not asked). */
+export function parsePushCounts(raw: unknown): PushCounts | null {
+  if (!isRecord(raw) || !isRecord(raw.push)) return null;
+  return { turnedOn: count(raw.push.turned_on), turnedOff: count(raw.push.turned_off), sent: count(raw.push.sent) };
+}
+
+/** One line on push for the brief and the factory's metrics. */
+export function pushLine(p: PushCounts | null, days = METRICS_DAYS): string {
+  if (!p) return "Push: no counts (the database has not been asked for them yet).";
+  return (
+    `Push over ${days} days: ${p.sent} sent; turned on ${p.turnedOn} time${p.turnedOn === 1 ? "" : "s"}, ` +
+    `turned off ${p.turnedOff} time${p.turnedOff === 1 ? "" : "s"} (opt-outs).`
+  );
+}
