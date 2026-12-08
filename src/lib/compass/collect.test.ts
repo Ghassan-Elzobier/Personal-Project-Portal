@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { collectCards, dedupeKey, inQuietHours, MAX_CARDS } from "./collect.ts";
 import { SIGNALS } from "./signals/index.ts";
-import { attention, snapshot, TODAY } from "./test-snapshot.ts";
+import { attention, food, snapshot, TODAY } from "./test-snapshot.ts";
 import { cardProblem } from "./wording.ts";
 import { CARD_ACTIONS, type KnownCard, type Proposal, type Signal } from "./types.ts";
 
@@ -145,6 +145,7 @@ test("real signals firing together share the budget, the surest first, each card
         ownCall: false,
       },
     ],
+    food: food(),
   });
   const cards = collectCards(s, []);
   assert.deepEqual(ids(cards), ["food-use-today", "job-next-step", "blocked-task"]);

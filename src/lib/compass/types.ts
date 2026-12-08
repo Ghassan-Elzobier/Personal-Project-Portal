@@ -4,7 +4,9 @@
 // a card's action is one from CARD_ACTIONS, run by the owner's tap through the
 // existing server action, never by Compass code.
 
+import type { FoodRules } from "../life/allergens.ts";
 import type { Leftover } from "../life/leftovers.ts";
+import type { Recipe } from "../life/recipes.ts";
 import type { SessionLog as GymSession, SetLog } from "../life/gym/progress.ts";
 import type { BudgetData, BudgetView } from "../money/budget.ts";
 import type { Forecast } from "../money/forecast.ts";
@@ -47,6 +49,12 @@ export type Snapshot = {
   gym: { sessions: GymSession[]; sets: SetLog[]; lighterWeek: string | null; missing: string[] } | null;
   /** Cooked batches in the kitchen, as `asLeftover` makes them. */
   leftovers: Leftover[] | null;
+  /**
+   * The owner's food rules (the profile's `food`, as `parseRules` reads them) and the
+   * recipes a batch can be cooked from (RECIPES), so a meal card is checked against
+   * the rules before it is shown. Missing when the profile can't be read.
+   */
+  food: { rules: FoodRules; recipes: readonly Recipe[] } | null;
 };
 
 /** What a signal proposes: the card's own words and facts. */
