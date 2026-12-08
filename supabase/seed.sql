@@ -114,3 +114,8 @@ values
   ('money-look', 'review', 'life', 'Example: a card to see less of.',
    'A made-up card for the less-like-this test.', 0.13, '{}', 'open', '{"href": "/life/money"}',
    '2026-11-16T07:00:00Z', '2026-11-23', 'e2e:less');
+
+-- Compass's scheduled runs, let in: the sha256 of the job key worked out from the
+-- suite's made-up CRON_SECRET (scripts/e2e-env.sh; src/lib/compass/runs.ts).
+insert into portal.job_keys (key_hash, scope, label)
+values ('e4d778cf2ddf6423ed15926fa011549cbacd60bb16c3c19163cafa89e65a9a32', 'compass', 'Compass runs');
