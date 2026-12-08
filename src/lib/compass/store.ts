@@ -80,3 +80,72 @@ export async function registerJobKey(hash: string): Promise<void> {
   });
   if (error) fail("job_key_set", error);
 }
+
+// ---------------------------------------------------------------------------
+// Memory, watches and the nightly reflection's batches
+// (supabase/migrations/20261208200000_compass_memory.sql). Fact text is the owner's
+// personal data: it never goes in an error message, only the RPC's name and code.
+// ---------------------------------------------------------------------------
+
+/** The remembered facts and the watches: as the owner, or inside a run as the job (read-only). */
+export async function readMemory(today: string): Promise<unknown> {
+  const { data, error } = await (await createClient()).rpc("compass_memory_read", { p_today: today });
+  if (error) fail("compass_memory_read", error);
+  return data;
+}
+
+/** What the reflection reads: recent answers, keys remembered and deleted, batches out. */
+export async function readReflect(today: string): Promise<unknown> {
+  const { data, error } = await (await createClient()).rpc("compass_reflect_read", { p_today: today });
+  if (error) fail("compass_reflect_read", error);
+  return data;
+}
+
+/** Records a batch just sent, with what it may cost at most. Only the job key may. */
+export async function batchSubmitted(b: {
+  batchId: string;
+  day: string;
+  month: string;
+  model: string;
+  reservedUsd: number;
+  feedbackUpto: number;
+  view: Record<string, unknown>;
+}): Promise<number> {
+  const { data, error } = await anonClient().rpc("compass_batch_submitted", {
+    p_batch_id: b.batchId,
+    p_day: b.day,
+    p_month: b.month,
+    p_model: b.model,
+    p_reserved_usd: b.reservedUsd,
+    p_feedback_upto: b.feedbackUpto,
+    p_view: b.view,
+  });
+  if (error) fail("compass_batch_submitted", error);
+  return Number(data);
+}
+
+export type BatchSpendRow = {
+  input_tokens: number;
+  output_tokens: number;
+  cache_write_tokens: number;
+  cache_read_tokens: number;
+  cost_usd: number;
+  outcome: "used" | "dropped" | "failed";
+};
+
+/** Closes a batch: its facts (null when it failed) and what it really cost. Only the job key may. */
+export async function batchCollected(
+  id: number,
+  today: string,
+  facts: unknown[] | null,
+  spend: BatchSpendRow[],
+): Promise<number | null> {
+  const { data, error } = await anonClient().rpc("compass_batch_collected", {
+    p_batch: id,
+    p_today: today,
+    p_facts: facts,
+    p_spend: spend,
+  });
+  if (error) fail("compass_batch_collected", error);
+  return data === null ? null : Number(data);
+}

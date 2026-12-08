@@ -55,6 +55,12 @@ export type Snapshot = {
    * the rules before it is shown. Missing when the profile can't be read.
    */
   food: { rules: FoodRules; recipes: readonly Recipe[] } | null;
+  /**
+   * The day's protein target and what was logged on each of the days before today
+   * (days with no meal logged are left out), for the owner's watches. Missing when
+   * Life can't be read.
+   */
+  nutrition?: { target: number | null; days: { day: string; protein: number }[] } | null;
 };
 
 /** What a signal proposes: the card's own words and facts. */

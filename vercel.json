@@ -25,7 +25,9 @@
     { "path": "/api/compass/run", "schedule": "30 17 * * *" },
     { "path": "/api/compass/run", "schedule": "30 18 * * *" },
     { "path": "/api/compass/run", "schedule": "30 19 * * *" },
-    { "path": "/api/compass/run", "schedule": "30 20 * * *" }
+    { "path": "/api/compass/run", "schedule": "30 20 * * *" },
+    { "path": "/api/compass/reflect", "schedule": "15 21 * * *" },
+    { "path": "/api/compass/collect", "schedule": "15 5 * * *" }
   ],
   "git": {
     "deploymentEnabled": {

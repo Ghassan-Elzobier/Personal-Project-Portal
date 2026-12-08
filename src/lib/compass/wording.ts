@@ -20,6 +20,11 @@ export function outside(text: string | null | undefined, max = 60): string {
 const HARSH =
   /!|\b(streaks?|scores?|failed|fail|missed|overdue|urgent|urgently|hurry|asap|immediately|don't forget|last chance|only \d+ left)\b/i;
 
+/** Whether wording breaks the tone rules: an exclamation, a streak, a score, guilt or urgency. */
+export function harsh(text: string): boolean {
+  return HARSH.test(text);
+}
+
 /** Why a card can't be stored or shown, or null when it can. */
 export function cardProblem(c: CandidateCard): string | null {
   if (!/^[a-z0-9-]{1,60}$/.test(c.signalId)) return `Signal id '${c.signalId}' is not kebab-case.`;

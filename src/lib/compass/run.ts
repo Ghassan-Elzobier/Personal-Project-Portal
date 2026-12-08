@@ -5,14 +5,17 @@ import { dateIn, zonedParts } from "../dates/week";
 import { askClaudeUsage, claudeReady } from "../ai/claude";
 import { keyHash } from "../money/keys";
 import { runAsCompassJob } from "../supabase/job";
-import { cardRoom, collectCandidates } from "./collect";
+import { cardRoom, collectCandidates, inQuietHours } from "./collect";
 import { composeCards, type Composed } from "./compose";
 import { loadSnapshot } from "./load";
+import { memoryNotes, parseRemembered } from "./memory";
 import { cardRows, compassJobKey, parseRunRead, runReason, type Slot } from "./runs";
 import { monthOf } from "./spend";
+import { parseWatches, watchCards } from "./watches";
 import {
   CompassStoreError,
   jobKeyRegistered,
+  readMemory,
   readRun,
   readSpend,
   recordSpend,
@@ -25,7 +28,9 @@ import {
 // Today's own reads, find the cards worth showing (collectCandidates), let the composer
 // pick, rank and word the few to store (compose.ts: one Claude call, checked by code,
 // within the month's spend cap; without a key, over the cap or on any failure, the
-// code's own cards), and store them. Called twice in the same hour, it stores nothing new: the cards
+// code's own cards), and store them. The owner's watches (watches.ts) are checked first
+// and their cards outrank the composer's; Compass's memory (memory.ts) is given to the
+// composer as notes. Called twice in the same hour, it stores nothing new: the cards
 // it made are known by then, and their dedupe keys are skipped by the database.
 
 export type RunResult =
@@ -47,17 +52,30 @@ export async function runCompass(cronSecret: string): Promise<RunResult> {
     const reason = runReason(zonedParts(at, tz).minutes, events);
     if (!reason) return { ran: false, code: "NOT_NOW" };
 
+    // Memory is a help, not a need: a run without it goes on as before.
+    const memory = await readMemory(date).catch(() => null);
     const snapshot = await loadSnapshot();
     const month = monthOf(date);
+    const room = cardRoom(known);
+    // The owner's watches outrank every model idea: their cards take room first.
+    const watched = inQuietHours(snapshot.now) ? [] : watchCards(snapshot, parseWatches(memory), known, room);
+    const taken = new Set(watched.map((c) => c.dedupe));
     const composed = await composeCards(
-      { snapshot, candidates: collectCandidates(snapshot, known), known, room: cardRoom(known) },
+      {
+        snapshot,
+        candidates: collectCandidates(snapshot, known).filter((c) => !taken.has(c.dedupe)),
+        known,
+        room: room - watched.length,
+        notes: memoryNotes(parseRemembered(memory)),
+      },
       {
         ask: claudeReady() ? askClaudeUsage : null,
         spent: () => readSpend(month),
         record: (r) => recordSpend(month, r),
       },
     );
-    const { cards, by, why } = composed;
+    const { by, why } = composed;
+    const cards = [...watched, ...composed.cards];
     const stored = await storeCards(cardRows(cards), events.at(-1)?.id ?? null);
     return { ran: true, reason, cards: cards.length, stored, by, ...(why ? { why } : {}) };
   });
