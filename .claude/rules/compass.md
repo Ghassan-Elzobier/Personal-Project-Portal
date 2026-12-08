@@ -16,9 +16,10 @@ acts. Every Compass change keeps these. A new signal starts from `/compass-signa
   action from the fixed list, and the owner's tap runs the existing server action
   for it, after the page's own owner check. The model never calls tools and never
   writes data. Lint enforces the boundary: `compass/read-only` in
-  `eslint.config.mjs` refuses any import from `src/lib/portal` that is not listed
-  as a read, and Money's writes. A module that only reads is added to
-  `COMPASS_PORTAL_READS` there on purpose, never a write to get green.
+  `eslint.config.mjs` refuses any import from `src/lib/portal` or `src/lib/money`
+  that is not listed as a read. A module that only reads is added to
+  `COMPASS_PORTAL_READS` or `COMPASS_MONEY_READS` there on purpose, never a write
+  to get green.
 - **Numbers come from code.** Every amount, count, date and duration on a card is
   computed by a pure function and passed in. The model may choose, rank and word
   cards, but its wording is checked to hold no number the code did not give it.
