@@ -139,3 +139,39 @@ test("the owner is told what to do next, and the spent credit says it renews", (
   assert.match(aiProblem("BAD_KEY"), /ANTHROPIC_API_KEY/);
   assert.match(aiProblem("HTTP_500"), /fill in the rest yourself/);
 });
+
+test("askJsonUsage gives the tokens the answer used beside it, and askJson the answer alone", async () => {
+  const body = {
+    ...answer('{"title":"Example role"}'),
+    usage: { input_tokens: 120, output_tokens: 30, cache_creation_input_tokens: 600, cache_read_input_tokens: 0 },
+  };
+  const { askJsonUsage } = await import("./messages.ts");
+  const got = await askJsonUsage(ASK, CONNECTION, fakeFetch(200, body).fetcher);
+  assert.deepEqual(got, {
+    answer: { title: "Example role" },
+    usage: { input: 120, output: 30, cacheWrite: 600, cacheRead: 0 },
+  });
+  assert.deepEqual(await askJson(ASK, CONNECTION, fakeFetch(200, body).fetcher), { title: "Example role" });
+});
+
+test("a refusal is still billed: its usage rides on the error", async () => {
+  const { askJsonUsage } = await import("./messages.ts");
+  const body = { ...answer("", "refusal"), usage: { input_tokens: 80, output_tokens: 5 } };
+  try {
+    await askJsonUsage(ASK, CONNECTION, fakeFetch(200, body).fetcher);
+    assert.fail("expected a refusal");
+  } catch (e) {
+    assert.ok(e instanceof AiError);
+    assert.equal(e.code, "REFUSED");
+    assert.deepEqual(e.usage, { input: 80, output: 5, cacheWrite: 0, cacheRead: 0 });
+  }
+});
+
+test("a cached start goes first in the system prompt, marked for the cache, with the rest after it", () => {
+  const body = jsonRequest({ ...ASK, cachedSystem: "The stable rules.", system: "Today's part." });
+  assert.deepEqual(body.system, [
+    { type: "text", text: "The stable rules.", cache_control: { type: "ephemeral" } },
+    { type: "text", text: "Today's part." },
+  ]);
+  assert.equal(jsonRequest(ASK).system, ASK.system);
+});
