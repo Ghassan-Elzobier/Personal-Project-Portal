@@ -1,7 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import webpush from "web-push";
 import { requireOwner } from "@/lib/auth/access";
+import { decryptToken, encryptToken } from "@/lib/calendar/token-crypto";
+import { parseSubscription, pushSealKey } from "@/lib/compass/push";
+import { PUSH_NOT_SET_UP } from "@/lib/compass/push-key";
+import { forgetPushSubscriptions, readPush, savePushSubscription, setPushKeys } from "@/lib/compass/push-store";
+import { cronSecret } from "@/lib/config/env";
 import { makeMetricsKey as newMetricsKey } from "@/lib/compass/metrics-key";
 import { forgetMetricsKey, registerMetricsKey } from "@/lib/compass/store";
 import { reportCaught } from "@/lib/errors/report-caught";
@@ -84,6 +90,62 @@ export async function stopMetricsKey(): Promise<{ error?: string }> {
     await forgetMetricsKey();
   } catch (e) {
     await reportCaught(e, { route: "/compass", context: "metrics key" });
+    return { error: "That didn't save. Try again." };
+  }
+  revalidatePath("/compass");
+  return {};
+}
+
+/**
+ * The VAPID public key the phone subscribes with. The first time (or when the old pair
+ * can no longer be unsealed, after CRON_SECRET changed) a new pair is made here, its
+ * private half sealed under a key worked out from CRON_SECRET (push.ts). The owner only.
+ */
+export async function pushKey(): Promise<{ error?: string; publicKey?: string }> {
+  await requireOwner();
+  const secret = cronSecret();
+  if (!secret) return { error: PUSH_NOT_SET_UP };
+  try {
+    const state = await readPush(today());
+    if (state.publicKey && state.sealedPrivate) {
+      try {
+        decryptToken(state.sealedPrivate, pushSealKey(secret));
+        return { publicKey: state.publicKey };
+      } catch {
+        // Sealed under an older CRON_SECRET: a new pair below.
+      }
+    }
+    const pair = webpush.generateVAPIDKeys();
+    await setPushKeys(pair.publicKey, encryptToken(pair.privateKey, pushSealKey(secret)));
+    return { publicKey: pair.publicKey };
+  } catch (e) {
+    await reportCaught(e, { route: "/compass", context: "push setup" });
+    return { error: "Push couldn't be set up. Try again in a minute." };
+  }
+}
+
+/** Saves this phone's subscription: push is on. The owner only. */
+export async function turnOnPush(subscription: unknown): Promise<{ error?: string }> {
+  await requireOwner();
+  const sub = parseSubscription(subscription);
+  if (!sub) return { error: "This browser gave a subscription the portal can't use." };
+  try {
+    await savePushSubscription(sub);
+  } catch (e) {
+    await reportCaught(e, { route: "/compass", context: "push setup" });
+    return { error: "That didn't save. Try again." };
+  }
+  revalidatePath("/compass");
+  return {};
+}
+
+/** Turns push off: every saved subscription is forgotten. The owner only. */
+export async function turnOffPush(): Promise<{ error?: string }> {
+  await requireOwner();
+  try {
+    await forgetPushSubscriptions();
+  } catch (e) {
+    await reportCaught(e, { route: "/compass", context: "push setup" });
     return { error: "That didn't save. Try again." };
   }
   revalidatePath("/compass");
