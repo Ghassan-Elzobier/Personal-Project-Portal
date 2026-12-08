@@ -51,7 +51,7 @@ export function selfResponse(
   return r === "accepted" || r === "tentative" || r === "declined" ? r : "needsAction";
 }
 
-/** Invites not said yes or maybe to. These stay off the schedule unless asked for. */
+/** Invites not said yes or maybe to. They show on the schedule but hold no time: plans and offers go over them. */
 export function isUnanswered(response: InviteResponse | null): boolean {
   return response === "needsAction" || response === "declined";
 }

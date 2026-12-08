@@ -17,6 +17,7 @@ import { CalendarButton } from "../life/calendar-button";
 import { WeekPlanner } from "./week-planner";
 import { PlaceShort, type PlanTask } from "./place-short";
 import { placeShort, type Offer } from "@/lib/calendar/free-slot";
+import { holdsTime } from "@/lib/portal/life-plan";
 import { now as clockNow } from "@/lib/dates/clock";
 
 export const metadata: Metadata = { title: "Schedule" };
@@ -38,19 +39,17 @@ const GOOGLE_NOTES: Record<string, string> = {
 export default async function SchedulePage({
   searchParams,
 }: {
-  searchParams: Promise<{ week?: string; google?: string; invites?: string }>;
+  searchParams: Promise<{ week?: string; google?: string }>;
 }) {
   await requireOwner();
   const params = await searchParams;
   const week = resolveWeek(params.week);
-  const showInvites = params.invites === "show";
   // The week's session logs say which study blocks were kept. If they can't be read, none is called missed.
   const [data, comments, target] = await Promise.all([
-    loadScheduleWeek(week, { showInvites }),
+    loadScheduleWeek(week),
     attempt(() => listSessionComments(week.startsAt)),
     studyTarget(week),
   ]);
-  const keep = showInvites ? "&invites=show" : "";
   const googleReady = typeof data.google === "object" && "email" in data.google;
   const tz = timeZone();
   const now = zonedParts(clockNow(), tz);
@@ -75,7 +74,7 @@ export default async function SchedulePage({
   // Free times for the hours still short, worked out from the blocks just loaded, so never stale after a save.
   const offers = study?.short
     ? placeShort({
-        taken: data.blocks,
+        taken: data.blocks.filter(holdsTime),
         days: data.days,
         today: now.date,
         now: now.minutes,
@@ -101,17 +100,17 @@ export default async function SchedulePage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Link
-            href={`/schedule?week=${addDays(week.start, -7)}${keep}`}
+            href={`/schedule?week=${addDays(week.start, -7)}`}
             className="btn-ghost px-4 py-1.5"
             aria-label="Previous week"
           >
             ←
           </Link>
-          <Link href={`/schedule${showInvites ? "?invites=show" : ""}`} className="btn-ghost px-4 py-1.5">
+          <Link href="/schedule" className="btn-ghost px-4 py-1.5">
             This week
           </Link>
           <Link
-            href={`/schedule?week=${addDays(week.start, 7)}${keep}`}
+            href={`/schedule?week=${addDays(week.start, 7)}`}
             className="btn-ghost px-4 py-1.5"
             aria-label="Next week"
           >
@@ -119,13 +118,6 @@ export default async function SchedulePage({
           </Link>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {googleReady && (data.hiddenInvites > 0 || showInvites) && (
-            <Link href={`/schedule?week=${week.start}${showInvites ? "" : "&invites=show"}`} className="card-action">
-              {showInvites
-                ? "Hide invites I haven't accepted"
-                : `${data.hiddenInvites} unanswered ${data.hiddenInvites === 1 ? "invite" : "invites"} hidden · Show`}
-            </Link>
-          )}
           {googleReady && <SyncStudyButton />}
           {googleReady && <CalendarButton className="btn-ghost px-4 py-1.5" label="Update Life in Google" />}
           <GoogleStatus google={data.google} />
