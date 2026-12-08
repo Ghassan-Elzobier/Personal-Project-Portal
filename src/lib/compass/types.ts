@@ -61,6 +61,12 @@ export type Snapshot = {
    * result is, never its value: a study card asks for a prediction before the numbers.
    */
   lab: LabResult[] | null;
+  /**
+   * The day's protein target and what was logged on each of the days before today
+   * (days with no meal logged are left out), for the owner's watches. Missing when
+   * Life can't be read.
+   */
+  nutrition?: { target: number | null; days: { day: string; protein: number }[] } | null;
 };
 
 /** A recorded renderer result, as the lab signal reads it. */

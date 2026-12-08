@@ -2,10 +2,11 @@ import "server-only";
 import { projectGid, timeZone, usesAsana } from "../config/env";
 import { PROJECTS } from "../config/projects";
 import { now as clockNow } from "../dates/clock";
-import { dateIn, zonedParts } from "../dates/week";
+import { addDays, dateIn, zonedParts } from "../dates/week";
 import { asLeftover } from "../life/leftovers";
 import { loadLife } from "../life/load";
 import { recipe, RECIPES } from "../life/recipes";
+import type { MealLog } from "../life/state";
 import { mondayOf, monthStart, parseBudget, budgetView } from "../money/budget";
 import { FORECAST_DAYS, forecast } from "../money/forecast";
 import { paydayMoves } from "../money/moves";
@@ -40,6 +41,17 @@ async function money(date: string): Promise<Snapshot["money"]> {
   } catch {
     return null;
   }
+}
+
+/** Protein logged on each of the 14 days before today, as the weekly score counts it. */
+function nutrition(meals: MealLog[], target: number | null, date: string): NonNullable<Snapshot["nutrition"]> {
+  const since = addDays(date, -14);
+  const days = new Map<string, number>();
+  for (const m of meals) {
+    if (m.day < since || m.day >= date || m.status === "skipped") continue;
+    days.set(m.day, (days.get(m.day) ?? 0) + (m.protein ?? 0));
+  }
+  return { target, days: [...days].map(([day, protein]) => ({ day, protein })) };
 }
 
 export async function loadSnapshot(): Promise<Snapshot> {
@@ -122,5 +134,6 @@ export async function loadSnapshot(): Promise<Snapshot> {
           };
         })
       : null,
+    nutrition: s ? nutrition(s.meals, s.targets?.protein ?? null, date) : null,
   };
 }

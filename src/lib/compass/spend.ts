@@ -56,3 +56,31 @@ export function pickModel(spentUsd: number): ComposerModel | null {
 export function monthOf(today: string): string {
   return `${today.slice(0, 7)}-01`;
 }
+
+// ---------------------------------------------------------------------------
+// The nightly reflection's batches (src/lib/compass/reflect.ts)
+// ---------------------------------------------------------------------------
+
+/** The Message Batches API bills every token at half the model's price. */
+export const BATCH_DISCOUNT = 0.5;
+
+/** What one batched request cost, in US dollars, to the millionth. */
+export function batchCostOf(model: ComposerModel, usage: Usage): number {
+  return Math.round(costOf(model, usage) * BATCH_DISCOUNT * 1_000_000) / 1_000_000;
+}
+
+/** The most one batched request can cost. */
+export function worstBatchCost(model: ComposerModel): number {
+  return Math.round(worstCost(model) * BATCH_DISCOUNT * 1_000_000) / 1_000_000;
+}
+
+/**
+ * Which model a batch of `requests` asks with this much spent this month, or null to
+ * send none: the same switch as the composer, and never past the cap at its most.
+ */
+export function pickBatchModel(spentUsd: number, requests: number): ComposerModel | null {
+  if (!Number.isFinite(spentUsd) || spentUsd < 0 || requests < 1) return null;
+  if (spentUsd < SWITCH_USD && spentUsd + worstBatchCost(SONNET) * requests <= CAP_USD) return SONNET;
+  if (spentUsd + worstBatchCost(HAIKU) * requests <= CAP_USD) return HAIKU;
+  return null;
+}
