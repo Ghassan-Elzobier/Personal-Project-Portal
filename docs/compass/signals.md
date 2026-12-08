@@ -6,3 +6,10 @@ counts key on it. Rules for all of them: `.claude/rules/compass.md`.
 
 | Id | Space | Notices | Offers (action) | Cooldown | Module |
 | --- | --- | --- | --- | --- | --- |
+| `food-use-today` | life | Food whose last safe day is today (`src/lib/life/leftovers.ts`) and that the owner's food rules allow (`verdict`, `src/lib/life/nutrition.ts`) | The kitchen, to eat it today or freeze it (`open`) | 1 day | `src/lib/compass/signals/food-use-today.ts` |
+| `money-look` | life | Money's first prompt of the day (`src/lib/money/prompts.ts`) | A look at Money (`open`) | 1 day | `src/lib/compass/signals/money-look.ts` |
+| `study-missed` | work | A study block that passed with no session, and the next free time Today offers | Moving the block there (`schedule.move-block`) | 1 day | `src/lib/compass/signals/study-missed.ts` |
+| `blocked-task` | work | A blocked task (`src/lib/portal/attention.ts`) | The task (`open`) | 3 days | `src/lib/compass/signals/blocked-task.ts` |
+| `job-next-step` | work | A job application's next step that is due (`src/lib/portal/attention.ts`) | The role (`open`) | 2 days | `src/lib/compass/signals/job-next-step.ts` |
+| `recall-due` | work | Recall cards due by today (`src/lib/portal/attention.ts`) | A short session on Study (`open`) | 1 day | `src/lib/compass/signals/recall-due.ts` |
+| `gym-lighter-week` | life | A lighter gym week is due (`src/lib/life/gym/deload.ts`) | Taking a lighter week (`gym.lighter-week`) | 14 days | `src/lib/compass/signals/gym-lighter-week.ts` |
