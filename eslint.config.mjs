@@ -14,7 +14,7 @@ const NOT_TAILWIND = [
   "sheet",
   "nav-progress",
   "portal-mark",
-  "^portal-ripple(-[0-3])?$",
+  "^portal-ripple(-[0-2])?$",
   "portal-speck",
   "portal-star",
   "^portal-sparkle(-[12])?$",

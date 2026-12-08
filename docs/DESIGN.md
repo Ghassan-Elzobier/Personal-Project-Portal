@@ -74,25 +74,28 @@ with `space="life"`.
 
 ## Brand mark
 
-The portal mark is a standing gateway you look into: three wide to four tall, a dark
-edge, a bright rim, and ripples of light that step down toward a gold four-pointed star,
-on a transparent background. It is drawn for a 16 px browser tab first: as tall as the
-square, flat steps of colour that stay apart at that size, the dark edge so the outline
-holds on a white tab, and a star big enough to stay a star. Detail that a tab would blur
-(rippling lines of light, specks of space in the heart, the star's glow, two sparkles)
-only appears where there is room.
+The portal mark is a portal you look into: a round, lit disc with its night mouth set low
+and to the right, so the rim is a thick lip catching the light at the top left and a thin
+edge in shade at the bottom right, with a gold four-pointed star inside (the long points up
+and down, like ✨), on a transparent background. It follows the usual favicon rules: drawn
+for a 16 px tab first, in flat shapes (two blues, night and two golds; no gradients, glows
+or outlines), every part at least 2 px wide at 16 px, filling the square, and holding on
+light and dark tabs. Detail that a tab would blur (rippling lines and specks of space in
+the mouth, light on the lip and the rim, the star's glint, two sparkles) only appears from
+48 px.
 
-`src/app/icon.svg` is the favicon: the bold shapes, with the detail switched on by a media
+`src/app/icon.svg` is the favicon: the flat shapes, with the detail switched on by a media
 query when it is drawn 48 px or wider. The other icons are rendered from the same drawing
-with Chromium, so they look as a browser draws them: `public/favicon.ico` (the bold form at
+with Chromium, so they look as a browser draws them: `public/favicon.ico` (the flat form at
 16 and 32 px, the detailed one at 48) and `public/icons/` at 192 and 512 px. Two icons need
-a solid square, so they put the gateway on the night gradient with a soft blue aura: the
-maskable one in `public/icons/`, with the artwork in the middle 80% for Android's crop, and
-`src/app/apple-icon.png` at 180 px. `PortalMark` (`src/components/portal-mark.tsx`) is the
-detailed drawing inline, so it can move in the header and on the sign-in page; its colours
-and motion are in `globals.css` (the ripples turn, the star shines, the sparkles and specks
-twinkle) and it holds still for reduced motion. Change the drawing in both places, then
-re-render the PNGs and the ICO from it.
+a solid square, so they put the mark on night: the maskable one in `public/icons/`, with
+the disc inside the middle 80% for Android's crop, and `src/app/apple-icon.png` at 180 px.
+`PortalMark` (`src/components/portal-mark.tsx`) is the detailed drawing inline, so it can
+move in the header and on the sign-in page. It is round, so give it a square box: 21 px in
+the phone header, so the bar still fits on one line at 360 px. Its colours and motion are
+in `globals.css` (the ripples turn, the star shines, the sparkles and specks twinkle) and it
+holds still for reduced motion. Change the drawing in both places, then re-render the PNGs
+and the ICO from it.
 
 ## Known debt
 

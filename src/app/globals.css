@@ -236,27 +236,18 @@ dialog.sheet::backdrop {
   }
 }
 
-/* The portal mark (src/components/portal-mark.tsx): the ripples of light turn, the star
+/* The portal mark (src/components/portal-mark.tsx): the ripples in its mouth turn, the star
    shines, the sparkles and the specks of space twinkle. A still frame (reduced motion,
    screenshots) shows the mark as drawn. Its colours are its own artwork, named here. */
 .portal-mark {
-  --portal-edge: #150e48;
-  --portal-rim-light: #d6e6ff;
-  --portal-rim-sky: #8fb8ff;
-  --portal-rim-blue: #5b7cff;
-  --portal-rim-violet: #7a5cff;
-  --portal-ripple-blue: #5b7cff;
-  --portal-ripple-violet: #6a5cff;
-  --portal-ripple-deep: #4a33c4;
-  --portal-heart: #2e1f96;
-  --portal-heart-deep: #0c0832;
-  --portal-shimmer: #d6e6ff;
-  --portal-speck: #e8f0ff;
-  --portal-star-light: #ffe7a1;
-  --portal-star-dark: #e0a133;
-  --portal-star-glow: #ffd66b;
-  --portal-star-haze: #ffb84d;
-  --portal-sparkle: #fff4cf;
+  --portal-rim: #5b7cff;
+  --portal-rim-lit: #86a8ff;
+  --portal-mouth: #120b3d;
+  --portal-shimmer: #e8f0ff;
+  --portal-star-light: #ffe9a8;
+  --portal-star-dark: #eaa53c;
+  --portal-glint: #fffbe8;
+  --portal-sparkle: #fff1c2;
 }
 .portal-ripple,
 .portal-star,
@@ -265,18 +256,14 @@ dialog.sheet::backdrop {
   transform-origin: center;
 }
 .portal-ripple {
-  animation: portal-turn 22s linear infinite;
+  animation: portal-turn 24s linear infinite;
 }
 .portal-ripple-1 {
-  animation-duration: 29s;
+  animation-duration: 31s;
   animation-direction: reverse;
 }
 .portal-ripple-2 {
-  animation-duration: 17s;
-}
-.portal-ripple-3 {
-  animation-duration: 13s;
-  animation-direction: reverse;
+  animation-duration: 19s;
 }
 .portal-star {
   animation: portal-shine 3.2s ease-in-out infinite alternate;
@@ -321,11 +308,6 @@ dialog.sheet::backdrop {
   to {
     opacity: 1;
     transform: scale(1.1);
-  }
-}
-@keyframes portal-speck {
-  from {
-    opacity: 0.25;
   }
 }
 @keyframes portal-speck {
