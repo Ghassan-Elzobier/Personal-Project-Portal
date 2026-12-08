@@ -43,6 +43,9 @@ import { TodoRow } from "@/components/todos";
 import { loadClients } from "@/lib/clients/operations";
 import { dueMilestones } from "@/lib/clients/clients";
 import { loadWorkDue } from "@/lib/work/operations";
+import { loadCompass } from "@/lib/portal/compass";
+import { TODAY_CARDS, type CompassCard } from "@/lib/portal/compass-cards";
+import { CompassCards } from "./compass/compass-card";
 
 export const dynamic = "force-dynamic";
 
@@ -69,43 +72,58 @@ async function OwnerHome() {
   // Never left unhandled: when Study fails the board is dropped below, and Study reports it.
   boardLoad?.catch(() => {});
 
-  const [perProject, comments, schedule, study, overview, board, life, money, target, todos, clients, workDue] =
-    await Promise.all([
-      Promise.all(
-        configured.map(async (p) => {
-          const [open, posted, finished] = await Promise.all([
-            attempt(() => openTasks(p.key)),
-            attempt(async () => (await listStatusUpdates(p.key, week.startsAt)).length > 0),
-            attempt(async () =>
-              (await listTasks(p.key, { completedSince: week.startsAt })).filter(
-                (t) => t.completed && t.completed_at && new Date(t.completed_at) >= week.startsAt,
-              ),
+  const [
+    perProject,
+    comments,
+    schedule,
+    study,
+    overview,
+    board,
+    life,
+    money,
+    target,
+    todos,
+    clients,
+    workDue,
+    compass,
+  ] = await Promise.all([
+    Promise.all(
+      configured.map(async (p) => {
+        const [open, posted, finished] = await Promise.all([
+          attempt(() => openTasks(p.key)),
+          attempt(async () => (await listStatusUpdates(p.key, week.startsAt)).length > 0),
+          attempt(async () =>
+            (await listTasks(p.key, { completedSince: week.startsAt })).filter(
+              (t) => t.completed && t.completed_at && new Date(t.completed_at) >= week.startsAt,
             ),
-          ]);
-          return { key: p.key, open, posted, finished };
-        }),
-      ),
-      attempt(() => listSessionComments(week.startsAt)),
-      attempt(() => loadScheduleWeek(week, { life: lifeLoad })),
-      usesAsana() ? null : attempt(() => studySnapshot()),
-      studyLoad && attempt(() => studyLoad),
-      // A problem with the job tracker must never take the rest of Today down with it.
-      studyLoad && boardLoad
-        ? studyLoad.then(
-            () => attempt(() => boardLoad),
-            () => null,
-          )
-        : null,
-      lifeLoad,
-      loadToday(),
-      // The pace set on Study, for this week; the deployment's number until one is set.
-      studyTarget(week),
-      loadTodos(),
-      // Never throws: when the clients can't be read, Today leaves their lines out and /clients says why.
-      loadClients(),
-      // Never throws and waits 3 s at most: when the work Asana can't be read, Today leaves its lines out.
-      loadWorkDue(),
-    ]);
+          ),
+        ]);
+        return { key: p.key, open, posted, finished };
+      }),
+    ),
+    attempt(() => listSessionComments(week.startsAt)),
+    attempt(() => loadScheduleWeek(week, { life: lifeLoad })),
+    usesAsana() ? null : attempt(() => studySnapshot()),
+    studyLoad && attempt(() => studyLoad),
+    // A problem with the job tracker must never take the rest of Today down with it.
+    studyLoad && boardLoad
+      ? studyLoad.then(
+          () => attempt(() => boardLoad),
+          () => null,
+        )
+      : null,
+    lifeLoad,
+    loadToday(),
+    // The pace set on Study, for this week; the deployment's number until one is set.
+    studyTarget(week),
+    loadTodos(),
+    // Never throws: when the clients can't be read, Today leaves their lines out and /clients says why.
+    loadClients(),
+    // Never throws and waits 3 s at most: when the work Asana can't be read, Today leaves its lines out.
+    loadWorkDue(),
+    // Never throws: when Compass can't be read, Today leaves its card out and /compass says why.
+    loadCompass(),
+  ]);
   const hub = overview?.ok && board?.ok ? hubFrom(board.value, overview.value) : null;
 
   const open = perProject.flatMap((p) => (p.open.ok ? p.open.value : []));
@@ -196,6 +214,8 @@ async function OwnerHome() {
       )}
       {money?.checkIn && <MoneyCheckIn card={money.checkIn} />}
       {money && money.prompts.length > 0 && <MoneyPrompts prompts={money.prompts} />}
+
+      {compass.error === undefined && <CompassToday cards={compass.cards} />}
 
       {totals && !firstRun && (
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 card sm:grid-cols-4">
@@ -298,6 +318,28 @@ function TodosDue({ todos, today }: { todos: Todo[]; today: string }) {
           <TodoRow key={t.gid} todo={t} today={today} />
         ))}
       </ul>
+    </section>
+  );
+}
+
+/**
+ * Compass's few suggestions, below the day's plan. Nothing at all when there are
+ * none: an empty inbox asks for nothing.
+ */
+function CompassToday({ cards }: { cards: CompassCard[] }) {
+  if (!cards.length) return null;
+  return (
+    <section aria-labelledby="compass-title">
+      <SectionTitle
+        action={
+          <Link href="/compass" className="card-action">
+            {cards.length > TODAY_CARDS ? `All ${cards.length} suggestions` : "All suggestions"}
+          </Link>
+        }
+      >
+        <span id="compass-title">If you fancy it</span>
+      </SectionTitle>
+      <CompassCards cards={cards.slice(0, TODAY_CARDS)} />
     </section>
   );
 }

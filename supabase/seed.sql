@@ -84,3 +84,33 @@ from portal.tutor_sessions s,
     ('check', 'What limits the kernel before tiling?', 'The arithmetic', false, false, 90::smallint, 'It does a lot of multiplying.', 'Close, but the limit is how fast the data arrives.')
   ) as a(kind, question, answer, dont_know, correct, confidence, thinking, feedback)
 where s.goal = 'Example: why tiling cuts memory traffic';
+
+-- Compass cards, made up, open on the suite's pinned day (2026-11-16). Today shows
+-- the three it is most sure of; /compass lists them all. The four least sure are
+-- e2e/state-compass.spec.ts's own, which it acts on, snoozes and dismisses: no RPC
+-- makes a card yet, so they live here, and a second local run needs `supabase db reset`.
+-- They expire a week after that day, so the database tests' own December days see none.
+insert into portal.compass_cards
+  (signal_id, kind, space, text, why, confidence, evidence_ids, action_op, action_args, created_at, expires_at, dedupe)
+values
+  ('recall-due', 'notify', 'work', 'A few recall cards are ready. A short review?',
+   'They came due today, and an early look keeps them easy.', 0.80, '{}', 'open', '{"href": "/study"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:recall-due'),
+  ('food-use-today', 'notify', 'life', 'The example stew is best eaten today. Have it for lunch?',
+   'It was cooked on Friday and keeps for three days.', 0.70, '{}', 'open', '{"href": "/life/kitchen"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'seed:food-use-today'),
+  ('job-next-step', 'notify', 'work', 'Example Ltd''s application could use a next step. Take a look?',
+   'It has had no step for a while, and a short note keeps it warm.', 0.60, '{}', 'open',
+   '{"href": "/jobs?view=applications"}', '2026-11-16T07:00:00Z', '2026-11-23', 'seed:job-next-step'),
+  ('gym-lighter-week', 'question', 'life', 'Example: a lighter week might suit you. Take one?',
+   'A made-up card for the act test.', 0.20, '{}', 'gym.lighter-week', '{"day": "2026-11-16"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'e2e:act'),
+  ('recall-due', 'notify', 'work', 'Example: a card to leave for later.',
+   'A made-up card for the snooze test.', 0.15, '{}', 'open', '{"href": "/study"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'e2e:snooze'),
+  ('blocked-task', 'notify', 'work', 'Example: a card to dismiss.',
+   'A made-up card for the dismiss test.', 0.14, '{}', 'open', '{"href": "/tasks"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'e2e:dismiss'),
+  ('money-look', 'review', 'life', 'Example: a card to see less of.',
+   'A made-up card for the less-like-this test.', 0.13, '{}', 'open', '{"href": "/life/money"}',
+   '2026-11-16T07:00:00Z', '2026-11-23', 'e2e:less');

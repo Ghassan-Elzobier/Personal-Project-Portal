@@ -26,6 +26,7 @@ export const FIXED_NOW = process.env.PORTAL_FIXED_NOW ?? "2026-11-16T09:30:00Z";
 export const OWNER_PAGES: { path: string; heading: RegExp }[] = [
   { path: "/", heading: /./ },
   { path: "/schedule", heading: /Schedule/i },
+  { path: "/compass", heading: /Compass/i },
   { path: "/study", heading: /Study/i },
   { path: "/study/learn", heading: /Learn/i },
   { path: "/study/graph", heading: /Knowledge graph/i },
