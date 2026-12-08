@@ -10,6 +10,7 @@ import { composeCards, type Composed } from "./compose";
 import { loadSnapshot } from "./load";
 import { memoryNotes, parseRemembered } from "./memory";
 import { cardRows, compassJobKey, parseRunRead, runReason, type Slot } from "./runs";
+import { pushCards } from "./push-send";
 import { monthOf } from "./spend";
 import { parseWatches, watchCards } from "./watches";
 import {
@@ -31,11 +32,21 @@ import {
 // code's own cards), and store them. The owner's watches (watches.ts) are checked first
 // and their cards outrank the composer's; Compass's memory (memory.ts) is given to the
 // composer as notes. Called twice in the same hour, it stores nothing new: the cards
-// it made are known by then, and their dedupe keys are skipped by the database.
+// it made are known by then, and their dedupe keys are skipped by the database. Of the
+// cards it stores, a bill going out or food best eaten today is pushed to the owner's
+// phone when they turned push on (push.ts, push-send.ts).
 
 export type RunResult =
   | { ran: false; code: "NOT_NOW" | "NOT_REGISTERED" }
-  | { ran: true; reason: Slot | "events"; cards: number; stored: number; by: Composed["by"]; why?: Composed["why"] };
+  | {
+      ran: true;
+      reason: Slot | "events";
+      cards: number;
+      stored: number;
+      pushed: number;
+      by: Composed["by"];
+      why?: Composed["why"];
+    };
 
 export async function runCompass(cronSecret: string): Promise<RunResult> {
   return runAsCompassJob(compassJobKey(cronSecret), async () => {
@@ -77,7 +88,10 @@ export async function runCompass(cronSecret: string): Promise<RunResult> {
     const { by, why } = composed;
     const cards = [...watched, ...composed.cards];
     const stored = await storeCards(cardRows(cards), events.at(-1)?.id ?? null);
-    return { ran: true, reason, cards: cards.length, stored, by, ...(why ? { why } : {}) };
+    // The urgent new ones also reach the owner's phone, when push is on (push.ts). It
+    // never throws: the cards are in the inbox already.
+    const pushed = stored > 0 ? await pushCards({ cronSecret, cards, known, date, now: snapshot.now }) : 0;
+    return { ran: true, reason, cards: cards.length, stored, pushed, by, ...(why ? { why } : {}) };
   });
 }
 

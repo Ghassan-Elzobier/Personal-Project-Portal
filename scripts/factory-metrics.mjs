@@ -20,7 +20,7 @@
 // Needs `gh` signed in. Usage: npm run factory:metrics
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
-import { compassReport } from "../src/lib/compass/metrics.ts";
+import { compassReport, pushLine } from "../src/lib/compass/metrics.ts";
 import { readCompassMetrics } from "./compass-metrics.mjs";
 
 const sh = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -103,4 +103,10 @@ console.log(
 
 // Compass, below the row: for /improve-factory to read, never to commit.
 const compass = await readCompassMetrics();
-console.log(["", ...compassReport(compass.metrics ?? null, compass.problem)].join("\n"));
+console.log(
+  [
+    "",
+    ...compassReport(compass.metrics ?? null, compass.problem),
+    ...(compass.metrics ? [pushLine(compass.push)] : []),
+  ].join("\n"),
+);
