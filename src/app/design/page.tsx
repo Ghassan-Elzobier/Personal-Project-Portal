@@ -115,7 +115,7 @@ export default async function DesignPage() {
 
       <Section
         title="Brand"
-        note="The portal mark, a rippling gateway with a gold star: the favicon, the home-screen icon and the logo in the header and on the sign-in page. It moves gently, and holds still when the system asks for less motion."
+        note="The portal mark, a gateway you look into with a gold star at its heart: the favicon, the home-screen icon and the logo in the header and on the sign-in page. Its ripples turn and its star shines, and it holds still when the system asks for less motion."
       >
         <div className="flex flex-wrap items-end gap-6 card">
           <PortalMark className="h-32 w-24" label="The portal mark" />

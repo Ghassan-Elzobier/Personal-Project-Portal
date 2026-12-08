@@ -236,65 +236,67 @@ dialog.sheet::backdrop {
   }
 }
 
-/* The portal mark (src/components/portal-mark.tsx): each ripple turns at its own pace
-   and the star and its sparkles shine. A still frame (reduced motion, screenshots)
-   shows the mark as drawn. Its colours are its own artwork, named here. */
+/* The portal mark (src/components/portal-mark.tsx): the ripples of light turn, the star
+   shines, the sparkles and the specks of space twinkle. A still frame (reduced motion,
+   screenshots) shows the mark as drawn. Its colours are its own artwork, named here. */
 .portal-mark {
-  --portal-halo: #4d6bff;
-  --portal-ripple-0: #8fb8ff;
-  --portal-ripple-1: #5b7cff;
-  --portal-ripple-2: #4a33c4;
-  --portal-ripple-3: #2e1f96;
-  --portal-ripple-4: #1d1463;
-  --portal-ripple-5: #120c3f;
-  --portal-ripple-edge: #cfe0ff;
+  --portal-edge: #150e48;
+  --portal-rim-light: #d6e6ff;
+  --portal-rim-sky: #8fb8ff;
+  --portal-rim-blue: #5b7cff;
+  --portal-rim-violet: #7a5cff;
+  --portal-ripple-blue: #5b7cff;
+  --portal-ripple-violet: #6a5cff;
+  --portal-ripple-deep: #4a33c4;
+  --portal-heart: #2e1f96;
+  --portal-heart-deep: #0c0832;
+  --portal-shimmer: #d6e6ff;
+  --portal-speck: #e8f0ff;
   --portal-star-light: #ffe7a1;
   --portal-star-dark: #e0a133;
   --portal-star-glow: #ffd66b;
   --portal-star-haze: #ffb84d;
   --portal-sparkle: #fff4cf;
 }
-.portal-band,
+.portal-ripple,
 .portal-star,
 .portal-sparkle {
-  transform-box: view-box;
+  transform-box: fill-box;
+  transform-origin: center;
 }
-.portal-band {
-  transform-origin: 32px 32px;
-  animation: portal-turn 24s linear infinite;
+.portal-ripple {
+  animation: portal-turn 22s linear infinite;
 }
-.portal-band-1 {
-  animation-duration: 30s;
+.portal-ripple-1 {
+  animation-duration: 29s;
   animation-direction: reverse;
 }
-.portal-band-2 {
-  animation-duration: 22s;
+.portal-ripple-2 {
+  animation-duration: 17s;
 }
-.portal-band-3 {
-  animation-duration: 18s;
-  animation-direction: reverse;
-}
-.portal-band-4 {
-  animation-duration: 14s;
-}
-.portal-band-5 {
-  animation-duration: 11s;
+.portal-ripple-3 {
+  animation-duration: 13s;
   animation-direction: reverse;
 }
 .portal-star {
-  transform-origin: 32px 32.5px;
   animation: portal-shine 3.2s ease-in-out infinite alternate;
 }
 .portal-sparkle {
   animation: portal-twinkle 2.4s ease-in-out infinite alternate;
 }
-.portal-sparkle-1 {
-  transform-origin: 42px 16.5px;
-}
 .portal-sparkle-2 {
-  transform-origin: 22.5px 46px;
   animation-duration: 1.9s;
   animation-delay: -1.2s;
+}
+.portal-speck {
+  animation: portal-speck 2.8s ease-in-out infinite alternate;
+}
+.portal-speck:nth-of-type(2n) {
+  animation-duration: 3.4s;
+  animation-delay: -1.1s;
+}
+.portal-speck:nth-of-type(3n) {
+  animation-delay: -2s;
 }
 @media (prefers-reduced-motion: reduce) {
   .portal-mark * {
@@ -308,16 +310,26 @@ dialog.sheet::backdrop {
 }
 @keyframes portal-shine {
   to {
-    transform: scale(1.08);
+    transform: scale(1.07);
   }
 }
 @keyframes portal-twinkle {
   from {
-    opacity: 0.5;
+    opacity: 0.45;
     transform: scale(0.55);
   }
   to {
     opacity: 1;
     transform: scale(1.1);
+  }
+}
+@keyframes portal-speck {
+  from {
+    opacity: 0.25;
+  }
+}
+@keyframes portal-speck {
+  from {
+    opacity: 0.25;
   }
 }

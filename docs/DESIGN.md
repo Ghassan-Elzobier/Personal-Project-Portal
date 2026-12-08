@@ -74,16 +74,25 @@ with `space="life"`.
 
 ## Brand mark
 
-The portal mark is a standing, rippling gateway with a gold four-pointed star in it,
-on a transparent background. `src/app/icon.svg` is the source: the favicon, and the
-drawing the other icons are rendered from (`public/favicon.ico` at 16, 32 and 48 px;
-`public/icons/` at 192 and 512 px). Two icons need a solid background, so they put
-the gateway on the night gradient: the maskable one in `public/icons/`, with the
-artwork in the middle 80% for Android's crop, and `src/app/apple-icon.png` at 180 px.
-`PortalMark` (`src/components/portal-mark.tsx`) is the same drawing inline, so it can
-move in the header and on the sign-in page; its motion is in `globals.css` and stops
-for reduced motion. Change the drawing in both places, then re-render the PNGs and
-the ICO from it.
+The portal mark is a standing gateway you look into: three wide to four tall, a dark
+edge, a bright rim, and ripples of light that step down toward a gold four-pointed star,
+on a transparent background. It is drawn for a 16 px browser tab first: as tall as the
+square, flat steps of colour that stay apart at that size, the dark edge so the outline
+holds on a white tab, and a star big enough to stay a star. Detail that a tab would blur
+(rippling lines of light, specks of space in the heart, the star's glow, two sparkles)
+only appears where there is room.
+
+`src/app/icon.svg` is the favicon: the bold shapes, with the detail switched on by a media
+query when it is drawn 48 px or wider. The other icons are rendered from the same drawing
+with Chromium, so they look as a browser draws them: `public/favicon.ico` (the bold form at
+16 and 32 px, the detailed one at 48) and `public/icons/` at 192 and 512 px. Two icons need
+a solid square, so they put the gateway on the night gradient with a soft blue aura: the
+maskable one in `public/icons/`, with the artwork in the middle 80% for Android's crop, and
+`src/app/apple-icon.png` at 180 px. `PortalMark` (`src/components/portal-mark.tsx`) is the
+detailed drawing inline, so it can move in the header and on the sign-in page; its colours
+and motion are in `globals.css` (the ripples turn, the star shines, the sparkles and specks
+twinkle) and it holds still for reduced motion. Change the drawing in both places, then
+re-render the PNGs and the ICO from it.
 
 ## Known debt
 
