@@ -55,6 +55,24 @@ export type Snapshot = {
    * the rules before it is shown. Missing when the profile can't be read.
    */
   food: { rules: FoodRules; recipes: readonly Recipe[] } | null;
+  /**
+   * Renderer results the owner recorded (the study snapshot's benchmarks), each with
+   * the plan unit of the task it was recorded on, when that task is open. Only what a
+   * result is, never its value: a study card asks for a prediction before the numbers.
+   */
+  lab: LabResult[] | null;
+};
+
+/** A recorded renderer result, as the lab signal reads it. */
+export type LabResult = {
+  gid: string;
+  metric: string;
+  gpu: string;
+  /** The day it was recorded, in the portal's time zone. */
+  on: string;
+  taskGid: string | null;
+  /** The plan unit of its task (`r-…`), or null when the task is not open or has none. */
+  ref: string | null;
 };
 
 /** What a signal proposes: the card's own words and facts. */
