@@ -4,7 +4,7 @@ import { requireOwner } from "@/lib/auth/access";
 import { addDays } from "@/lib/dates/week";
 import { asLeftover, type Leftover } from "@/lib/life/leftovers";
 import { lifeMinutes, loadLife } from "@/lib/life/load";
-import { portionMacros } from "@/lib/life/nutrition";
+import { plannedShortfall, portionMacros } from "@/lib/life/nutrition";
 import { keptCold, spare, weekDays, type WeekPlan } from "@/lib/life/planner";
 import { recipe } from "@/lib/life/recipes";
 import { portionCost } from "@/lib/life/combo";
@@ -56,12 +56,24 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
     which === "this" ? toRate(s.meals, s.ratings, s.today).map((key) => ({ key, name: recipe(key)?.name ?? key })) : [];
   // Next week planned itself when this week's last cook was logged: say so, and where.
   const plannedItself = which === "this" && Boolean(s.next.plan?.auto);
+  // The planned days, built once for the header's protein count and the week below.
+  const days = v.plan ? dayViews(s, v) : [];
+  const shortDays = days.filter((d) => d.short > 0).length;
   return (
     <div className="space-y-6">
       <LifeHeader eyebrow={weekRange(v.start, end)} title="Meals">
         {s.targets ? (
           <>
-            {s.kcal.toLocaleString("en-GB")} kcal and {s.targets.protein} g protein a day. Portions are sized to hit it.
+            {s.kcal.toLocaleString("en-GB")} kcal and {s.targets.protein} g protein a day. Portions are sized to your
+            calories
+            {shortDays > 0 ? (
+              <>
+                ; {shortDays === 1 ? "1 day is" : `${shortDays} days are`} short on protein. A breakfast or shake with
+                more protein closes the gap.
+              </>
+            ) : (
+              "."
+            )}
           </>
         ) : s.setUp ? (
           <>
@@ -112,7 +124,13 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
         </Link>
       )}
       {rateNow.length > 0 && <RateEaten dishes={rateNow} />}
-      {v.plan ? <Planned key={v.start} s={s} v={v} /> : short ? <ShortWeek s={s} v={v} /> : <Unplanned s={s} v={v} />}
+      {v.plan ? (
+        <Planned key={v.start} s={s} v={v} days={days} />
+      ) : short ? (
+        <ShortWeek s={s} v={v} />
+      ) : (
+        <Unplanned s={s} v={v} />
+      )}
     </div>
   );
 }
@@ -300,39 +318,11 @@ function freshShops(s: LifeState, v: MealWeek): { title: string; detail: string 
   };
 }
 
-function Planned({ s, v }: { s: LifeState; v: MealWeek }) {
+/** The plan's days from the day it was made, each with its meals, totals and protein shortfall. */
+function dayViews(s: LifeState, v: MealWeek): DayView[] {
   const plan = v.plan!;
-  const cooked = cookedIds(s, plan.start);
-  const left = spare(plan, v.placements);
-  const groups: CookGroup[] = [];
-  for (const c of [...plan.cooks].sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)) {
-    const r = recipe(c.recipe);
-    if (!r) continue;
-    const key = `${c.date}-${c.start}`;
-    let g = groups.find((x) => x.key === key);
-    if (!g) {
-      g = { key, label: `${dayLabel(c.date, s.today)} · ${clock(c.start)}`, date: c.date, items: [] };
-      groups.push(g);
-    }
-    const m = portionMacros(r);
-    const spareOnes = left.find((x) => x.cookId === c.id)?.portions ?? 0;
-    g.items.push({
-      id: c.id,
-      recipe: r.key,
-      name: r.name,
-      meal: r.meal,
-      portions: c.portions,
-      kcal: Math.round(m.kcal * c.scale),
-      protein: Math.round(m.protein * c.scale),
-      minutes: r.totalMin,
-      cooked: cooked.has(c.id),
-      spare: spareOnes,
-      spareCold: keptCold(plan, c, spareOnes),
-      why: c.why?.[0],
-    });
-  }
   const from = plan.createdOn ?? plan.start;
-  const days: DayView[] = weekDays(plan.start)
+  return weekDays(plan.start)
     .filter((date) => date >= from)
     .map((date) => {
       const meals = v.placements
@@ -366,11 +356,46 @@ function Planned({ s, v }: { s: LifeState; v: MealWeek }) {
         meals,
         kcal: meals.reduce((t, m) => t + m.kcal, 0),
         protein: meals.reduce((t, m) => t + m.protein, 0),
+        // Days still ahead (today included) that the plan leaves short on protein; past ones are the score's.
+        short: date < s.today ? 0 : plannedShortfall(meals, s.targets?.protein ?? null),
         notes: v.reminders
           .filter((r) => r.date === date && (r.kind === "defrost" || r.kind === "freeze"))
           .map((r) => `${clock(r.time)} · ${r.text}`),
       };
     });
+}
+
+function Planned({ s, v, days }: { s: LifeState; v: MealWeek; days: DayView[] }) {
+  const plan = v.plan!;
+  const cooked = cookedIds(s, plan.start);
+  const left = spare(plan, v.placements);
+  const groups: CookGroup[] = [];
+  for (const c of [...plan.cooks].sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)) {
+    const r = recipe(c.recipe);
+    if (!r) continue;
+    const key = `${c.date}-${c.start}`;
+    let g = groups.find((x) => x.key === key);
+    if (!g) {
+      g = { key, label: `${dayLabel(c.date, s.today)} · ${clock(c.start)}`, date: c.date, items: [] };
+      groups.push(g);
+    }
+    const m = portionMacros(r);
+    const spareOnes = left.find((x) => x.cookId === c.id)?.portions ?? 0;
+    g.items.push({
+      id: c.id,
+      recipe: r.key,
+      name: r.name,
+      meal: r.meal,
+      portions: c.portions,
+      kcal: Math.round(m.kcal * c.scale),
+      protein: Math.round(m.protein * c.scale),
+      minutes: r.totalMin,
+      cooked: cooked.has(c.id),
+      spare: spareOnes,
+      spareCold: keptCold(plan, c, spareOnes),
+      why: c.why?.[0],
+    });
+  }
   // The week's kitchen, as its lists see it: next week's is what this week leaves.
   const lines = buildList(
     remainingNeeds(s, v),
@@ -446,6 +471,7 @@ function Planned({ s, v }: { s: LifeState; v: MealWeek }) {
         shops={plan.trips?.length ?? 0}
         cost={costView(plan)}
         leftovers={leftoversOf(s)}
+        proteinTarget={s.targets?.protein ?? null}
       />
       <p className="text-sm text-muted">
         Your meals, cooking and gym are on the{" "}

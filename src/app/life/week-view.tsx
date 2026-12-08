@@ -82,6 +82,8 @@ export type DayView = {
   meals: MealView[];
   kcal: number;
   protein: number;
+  /** Grams of protein the day is planned short of its target (under 90% of it); 0 when not short. */
+  short: number;
   notes: string[];
 };
 
@@ -164,6 +166,7 @@ export function WeekView({
   shops = 0,
   cost = null,
   leftovers = [],
+  proteinTarget = null,
 }: {
   start: string;
   today: string;
@@ -173,6 +176,8 @@ export function WeekView({
   daily: { breakfast: string; shake: string; shakes: string[] };
   options: { main: Alt[]; breakfast: Alt[]; shake: Alt[]; fresh: Alt[] };
   canReplan: boolean;
+  /** The day's protein target, once a weigh-in has set it, shown beside each day's protein. */
+  proteinTarget?: number | null;
   /** A fresh week: short cooks of one dish and `shops` small shops. */
   mode?: "batch" | "fresh";
   /** Planned with two days or fewer left: fresh dinners and one shop, no cooks. */
@@ -395,8 +400,12 @@ export function WeekView({
           >
             <header className="flex flex-wrap items-baseline justify-between gap-x-3">
               <h3 className="font-semibold">{d.label}</h3>
-              <span className="text-xs text-muted tabular-nums">
-                {d.kcal.toLocaleString("en-GB")} kcal · {d.protein} g protein
+              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <span className="text-xs text-muted tabular-nums">
+                  {d.kcal.toLocaleString("en-GB")} kcal · {d.protein}
+                  {proteinTarget ? ` of ${proteinTarget}` : ""} g protein
+                </span>
+                {d.short > 0 && <Chip tone="sand">{d.short} g short</Chip>}
               </span>
             </header>
             <ul className="divide-y divide-white/5">

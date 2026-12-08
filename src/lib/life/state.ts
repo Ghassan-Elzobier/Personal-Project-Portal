@@ -7,6 +7,7 @@ import {
   adjust,
   portionMacros,
   portionScale,
+  proteinShortfall,
   SPLIT,
   targetsFor,
   trend,
@@ -604,8 +605,10 @@ export function effort(s: LifeState, monday: string): Effort {
   const hit = goal
     ? proteinDays.filter(
         (d) =>
-          s.meals.filter((m) => m.day === d && m.status !== "skipped").reduce((t, m) => t + (m.protein ?? 0), 0) >=
-          goal * 0.9,
+          proteinShortfall(
+            s.meals.filter((m) => m.day === d && m.status !== "skipped").reduce((t, m) => t + (m.protein ?? 0), 0),
+            goal,
+          ) === 0,
       ).length
     : 0;
   return {

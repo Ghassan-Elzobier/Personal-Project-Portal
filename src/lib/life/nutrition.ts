@@ -259,3 +259,31 @@ export function portionScale(r: Recipe, slotKcal: number): number {
   const k = slotKcal / per;
   return Math.round(Math.min(1.5, Math.max(0.75, k)) * 20) / 20;
 }
+
+/** The share of the day's protein target that counts as hitting it, here and in the weekly score. */
+export const PROTEIN_HIT = 0.9;
+
+/**
+ * How many grams a day's protein falls short of its target: 0 once it reaches 90%
+ * of it (the weekly score's line), or when there is no target yet.
+ */
+export function proteinShortfall(dayProtein: number, target: number | null): number {
+  if (!target || target <= 0) return 0;
+  return dayProtein >= target * PROTEIN_HIT ? 0 : Math.round(target - dayProtein);
+}
+
+/**
+ * A planned day's shortfall from its meals. A slot with nothing planned counts as
+ * none, so it shows. A meal eaten out and not yet logged has unknown protein, so a
+ * day holding one is not judged.
+ */
+export function plannedShortfall(
+  meals: { kcal: number; protein: number; source: string }[],
+  target: number | null,
+): number {
+  if (!meals.length || meals.some((m) => m.source === "out" && m.kcal <= 0)) return 0;
+  return proteinShortfall(
+    meals.reduce((t, m) => t + m.protein, 0),
+    target,
+  );
+}
