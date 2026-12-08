@@ -26,6 +26,15 @@ const internal = (href: unknown): href is string =>
   typeof href === "string" && href.startsWith("/") && !href.startsWith("//") && !/[\s\\<>]/.test(href);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/**
+ * Whether an idea sent on `sentOn` is still that week's idea when it is read on
+ * `readOn`. The evening's batch is read the next morning, so an idea sent on the
+ * week's last evening would land in the next week, quoting the old week's counts.
+ */
+export function ideaFitsWeek(sentOn: string, readOn: string): boolean {
+  return mondayOf(sentOn) === mondayOf(readOn);
+}
+
 /** Whether the week `today` falls in has had no idea yet. */
 export function ideaDue(known: readonly KnownCard[], today: string): boolean {
   const monday = mondayOf(today);

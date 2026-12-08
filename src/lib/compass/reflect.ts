@@ -7,7 +7,7 @@ import { now } from "../dates/clock";
 import { addDays, dateIn } from "../dates/week";
 import { runAsCompassJob } from "../supabase/job";
 import { cardRoom } from "./collect";
-import { ideaAsk, ideaDue, ideaFacts, ideaPossible, checkIdea, readFacts } from "./idea";
+import { ideaAsk, ideaDue, ideaFacts, ideaFitsWeek, ideaPossible, checkIdea, readFacts } from "./idea";
 import { loadSnapshot } from "./load";
 import { checkMemory, factRows, hasNewAnswers, parseReflectRead, reflectAsk, reflectView } from "./memory";
 import { cardRows, compassJobKey, parseRunRead } from "./runs";
@@ -64,7 +64,9 @@ export async function sendReflection(cronSecret: string): Promise<SendResult> {
     const asks: BatchAsk[] = [];
     const memoryDue = hasNewAnswers(input);
     const { known } = parseRunRead(await readRun(date), tz);
-    const facts = ideaDue(known, date) ? ideaFacts(await loadSnapshot()) : [];
+    // The batch is read tomorrow morning: no idea on the week's last evening.
+    const ideaTime = ideaDue(known, date) && ideaFitsWeek(date, addDays(date, 1));
+    const facts = ideaTime ? ideaFacts(await loadSnapshot()) : [];
     const ideaWanted = ideaPossible(facts);
     const requests = Number(memoryDue) + Number(ideaWanted);
     if (requests === 0) return { sent: false, code: "NOTHING" };
@@ -156,7 +158,10 @@ export async function collectReflection(cronSecret: string): Promise<CollectResu
       let facts: unknown[] | null = null;
       const memory = results.find((r) => r.customId === "memory");
       if (memory) {
-        const checked = "answer" in memory ? checkMemory(memory.answer, { today: date, input }) : null;
+        // Checked against the answers the model was sent, read for the evening it was
+        // sent: this morning's read has moved its 28-day window on by a day.
+        const sent = b.day === date ? input : parseReflectRead(await readReflect(b.day), tz);
+        const checked = "answer" in memory ? checkMemory(memory.answer, { today: date, input: sent }) : null;
         if (checked && "facts" in checked) facts = factRows(checked.facts);
         spend.push(spendRow(model!, memory, checked === null ? "failed" : "facts" in checked ? "used" : "dropped"));
       }
@@ -164,9 +169,12 @@ export async function collectReflection(cronSecret: string): Promise<CollectResu
       if (idea) {
         let outcome: BatchSpendRow["outcome"] = "failed";
         if ("answer" in idea) {
-          const checked = checkIdea(idea.answer, { today: date, facts: readFacts(b.view) });
-          outcome = "card" in checked ? "used" : "dropped";
-          if ("card" in checked && checked.card) {
+          // Checked and deduped against the day its facts were written; dropped once
+          // that week is over, since it speaks of "this week".
+          const checked = checkIdea(idea.answer, { today: b.day, facts: readFacts(b.view) });
+          const fits = ideaFitsWeek(b.day, date);
+          outcome = "card" in checked && fits ? "used" : "dropped";
+          if (fits && "card" in checked && checked.card) {
             const { known } = parseRunRead(await readRun(date), tz);
             // Watches and the day's own cards come first: the idea waits for room.
             if (cardRoom(known) > 0 && ideaDue(known, date))
