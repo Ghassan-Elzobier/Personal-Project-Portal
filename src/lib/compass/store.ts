@@ -1,6 +1,7 @@
 import "server-only";
 import { anonClient } from "../supabase/anon";
 import { createClient } from "../supabase/server";
+import type { SpendRecord } from "./compose";
 import type { cardRows } from "./runs";
 
 // Compass's own rows: the run's state, its cards, and the job key's registration
@@ -35,6 +36,30 @@ export async function storeCards(cards: ReturnType<typeof cardRows>, upto: numbe
   const { data, error } = await anonClient().rpc("compass_store_cards", { p_cards: cards, p_events_upto: upto });
   if (error) fail("compass_store_cards", error);
   return Number(data ?? 0);
+}
+
+/** This month's spend on the composer, in US dollars: as the owner, or inside a run as the job (read-only). */
+export async function readSpend(month: string): Promise<number> {
+  const { data, error } = await (await createClient()).rpc("compass_spend_month", { p_month: month });
+  if (error) fail("compass_spend_month", error);
+  const total = Number(data);
+  if (!Number.isFinite(total)) throw new CompassStoreError("Compass spend unreadable", "BAD_TOTAL");
+  return total;
+}
+
+/** Records one composer call's tokens and cost in its month. Only a run's job key may. */
+export async function recordSpend(month: string, r: SpendRecord): Promise<void> {
+  const { error } = await anonClient().rpc("compass_record_spend", {
+    p_month: month,
+    p_model: r.model,
+    p_input_tokens: r.usage.input,
+    p_output_tokens: r.usage.output,
+    p_cache_write_tokens: r.usage.cacheWrite,
+    p_cache_read_tokens: r.usage.cacheRead,
+    p_cost_usd: r.costUsd,
+    p_outcome: r.outcome,
+  });
+  if (error) fail("compass_record_spend", error);
 }
 
 /** Whether the job key with this sha256 is registered. The owner's session only. */
