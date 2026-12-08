@@ -134,3 +134,16 @@ test("every part of a result is checked", () => {
   assert.deepEqual(sensitiveIn(checked({ research })), ["an Anthropic key or token"]);
   assert.deepEqual(sensitiveIn({ outcome: "nothing", lookedAt: "The money page." }), []);
 });
+
+test("an answer quoting a Compass card's words is refused", () => {
+  const c = checkResult({
+    outcome: "proposal",
+    looked_at: "Compass's counts.",
+    proposal: { ...proposal, problem: 'The card said "Chicken is best used today. Cook it tonight?"' },
+  });
+  assert.ok(c.ok);
+  assert.deepEqual(sensitiveIn(c.result), ["a Compass card's text"]);
+  const counts = checkResult({ outcome: "nothing", looked_at: "`money-look` was acted on 13% of the time." });
+  assert.ok(counts.ok);
+  assert.deepEqual(sensitiveIn(counts.result), []);
+});

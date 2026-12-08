@@ -28,7 +28,7 @@
     "lab:check": "node --experimental-strip-types --no-warnings scripts/lab-anchors.mjs check",
     "guard": "node scripts/guard.mjs",
     "health": "node scripts/health.mjs",
-    "factory:metrics": "node scripts/factory-metrics.mjs"
+    "factory:metrics": "node --experimental-strip-types --no-warnings scripts/factory-metrics.mjs"
   },
   "engines": {
     "node": "24.x"

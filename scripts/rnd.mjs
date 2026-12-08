@@ -8,7 +8,10 @@
 //          answers in go to $GITHUB_OUTPUT
 //   brief  gathers the focus's evidence into .rnd/brief.md, and every page as the
 //          owner sees it on a Pixel 7 into .rnd/pages (CI's latest page shots from
-//          main), so the agent's turns go on judgement rather than gathering
+//          main), so the agent's turns go on judgement rather than gathering. The
+//          `compass` focus adds Compass's counts per signal (scripts/compass-metrics.mjs,
+//          with COMPASS_METRICS_KEY; without it the brief says they aren't connected).
+//          A brief that holds a Compass card's own words is refused
 //   file   checks each focus's answer (src/lib/rnd/result.ts) and files it: a new
 //          issue, new evidence on an open one, or nothing. An answer that looks as
 //          if it holds a secret or a personal detail is never published, and a
@@ -38,6 +41,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { briefSection as compassSection, cardTextIn } from "../src/lib/compass/metrics.ts";
 import { historySection, pagesSection, requestSection } from "../src/lib/rnd/brief.ts";
 import {
   alreadyBuilt,
@@ -54,6 +58,7 @@ import { FOCI } from "../src/lib/rnd/foci.ts";
 import { LABEL, focusOf, fromRun, issueBody, issueTitle, updateComment } from "../src/lib/rnd/issue.ts";
 import { RESULT_SCHEMA } from "../src/lib/rnd/result.ts";
 import { filingOrder, planSweep, readAnswer } from "../src/lib/rnd/sweep.ts";
+import { readCompassMetrics } from "./compass-metrics.mjs";
 
 const env = process.env;
 const dryRun = process.argv.includes("--dry-run");
@@ -249,7 +254,7 @@ function outdated() {
   }
 }
 
-function evidencePart(focus) {
+async function evidencePart(focus) {
   const lines = [];
   for (const kind of focus.evidence) {
     if (kind === "health") {
@@ -260,11 +265,15 @@ function evidencePart(focus) {
       lines.push("## Known vulnerabilities in production dependencies (npm audit)", "", ...audit(), "");
     if (kind === "outdated")
       lines.push("## Dependencies behind their latest release (npm outdated)", "", ...outdated(), "");
+    if (kind === "compass") {
+      const read = await readCompassMetrics();
+      lines.push(...compassSection(read.metrics ?? null, read.problem));
+    }
   }
   return lines;
 }
 
-function brief() {
+async function brief() {
   const focus = focusNamed(env.FOCUS);
   // Rebuilt every run: gh will not download the page shots over the last run's.
   rmSync(PAGES, { recursive: true, force: true });
@@ -283,7 +292,7 @@ function brief() {
     historySection(pastIssues(focus.id), focus.id, repo().split("/")[0]),
     "",
     ...pagesPart(focus),
-    ...evidencePart(focus),
+    ...(await evidencePart(focus)),
     "## Where to look",
     "",
     `This focus's paths: ${focus.paths.map((p) => `\`${p}\``).join(", ")}. ` +
@@ -291,6 +300,8 @@ function brief() {
       "the design system is `docs/DESIGN.md`, the layers `docs/ARCHITECTURE.md`, and the factory `docs/FACTORY.md`.",
     "",
   ].join("\n");
+  // R&D sees counts, never a card's words: a brief holding them is not handed on.
+  if (cardTextIn(text)) fail("The brief looks as if it holds a Compass card's text, so R&D does not run on it.");
   writeFileSync(`${OUT}/brief.md`, text);
   console.log(`Wrote ${OUT}/brief.md (${text.length} characters) for the ${focus.id} focus.`);
 }
