@@ -88,8 +88,10 @@ const quotedErrorValues = {
 // - From src/lib/portal, only what COMPASS_PORTAL_READS lists: "*" for a module that
 //   only reads, or the value names it may take from a module that also writes. A
 //   module or name not listed counts as a write, so a new write is blocked by default.
-// - Money is read-only: from the modules in COMPASS_MONEY_WRITES, only the names
-//   listed. The rest of src/lib/money is pure logic and reads.
+// - Money is read-only, and denied by default the same way: from src/lib/money,
+//   only what COMPASS_MONEY_READS lists. The pure logic modules and load (which only
+//   reads) are "*"; from store, only its reads. A Money module not listed, such as
+//   engine, sync, operations, lunchflow or connector, counts as a write.
 // Type-only imports are always allowed: a type never changes data.
 const COMPASS_PORTAL_READS = {
   attention: "*",
@@ -107,12 +109,31 @@ const COMPASS_PORTAL_READS = {
   "week-reads": "*",
   "jobs-claude": ["applications", "NEXT_ACTION_MAX"],
 };
-const COMPASS_MONEY_WRITES = {
-  connector: [],
-  lunchflow: [],
-  operations: [],
-  store: ["MoneyStoreError", "readBudget", "readMoney"],
-  sync: [],
+const COMPASS_MONEY_READS = {
+  allocate: "*",
+  autopilot: "*",
+  budget: "*",
+  charts: "*",
+  checkin: "*",
+  displaces: "*",
+  feed: "*",
+  forecast: "*",
+  keys: "*",
+  "left-out": "*",
+  load: "*",
+  map: "*",
+  median: "*",
+  moves: "*",
+  ongoing: "*",
+  prompts: "*",
+  recurring: "*",
+  state: "*",
+  statement: "*",
+  subscriptions: "*",
+  suggest: "*",
+  summary: "*",
+  takehome: "*",
+  store: ["MoneyStoreError", "readBudget", "readMoney", "readTransactions"],
 };
 const SRC = path.join(import.meta.dirname, "src");
 /** The names Compass may import from a module ("*": all), or null when the module is not limited. */
@@ -129,7 +150,7 @@ function compassAllowed(specifier, filename) {
     .split(path.sep);
   if (rest.length > 0 || !module) return null;
   if (layer === "portal") return COMPASS_PORTAL_READS[module] ?? [];
-  if (layer === "money") return COMPASS_MONEY_WRITES[module] ?? null;
+  if (layer === "money") return COMPASS_MONEY_READS[module] ?? [];
   return null;
 }
 const compassReadOnly = {
@@ -138,7 +159,7 @@ const compassReadOnly = {
     schema: [],
     messages: {
       write:
-        "Compass never writes: '{{name}}' from {{module}} is not listed as a read. Make it the card's action, which the owner's tap runs through the existing server action; if it truly only reads, list it in COMPASS_PORTAL_READS in eslint.config.mjs (.claude/rules/compass.md).",
+        "Compass never writes: '{{name}}' from {{module}} is not listed as a read. Make it the card's action, which the owner's tap runs through the existing server action; if it truly only reads, list it in COMPASS_PORTAL_READS or COMPASS_MONEY_READS in eslint.config.mjs (.claude/rules/compass.md).",
     },
   },
   create(context) {

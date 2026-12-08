@@ -401,8 +401,9 @@ run. It suggests; the owner acts. The factory holds that line in three places:
   scores or urgency; the card budget; Money read-only; and the study, food and
   mentor boundaries.
 - **A lint rule:** `compass/read-only` (`eslint.config.mjs`) refuses any import in
-  `src/lib/compass` from `src/lib/portal` that is not listed as a read, and Money's
-  writes, so a card's action can only ever run through the owner's tap.
+  `src/lib/compass` from `src/lib/portal` or `src/lib/money` that is not listed as
+  a read (`COMPASS_PORTAL_READS`, `COMPASS_MONEY_READS`), so a new write module is
+  blocked by default and a card's action can only ever run through the owner's tap.
   `src/lib/ci/compass-read-only.test.ts` proves it fires.
 - **A skill:** `/compass-signal` scaffolds a new signal (its module, test, cooldown,
   action and wording) and lists it in `docs/compass/signals.md`, the catalogue R&D

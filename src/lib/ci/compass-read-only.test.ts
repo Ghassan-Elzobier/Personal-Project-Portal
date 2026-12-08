@@ -82,3 +82,23 @@ test("the rule binds Compass only: pages still import writes for the owner's tap
   const code = 'import { logMeal } from "@/lib/portal/life";\nexport const act = logMeal;';
   assert.deepEqual(await compassErrors(code, "src/app/life/example-actions.ts"), []);
 });
+
+test("Money is denied by default: engine, and any Money module not listed, counts as a write", async () => {
+  const cases = [
+    'import { runEngine } from "@/lib/money/engine";\nexport const x = runEngine;',
+    'import { runEngine } from "../../money/engine";\nexport const x = runEngine;',
+    'export const x = () => import("@/lib/money/engine");',
+    'import { brandNew } from "@/lib/money/made-up-module";\nexport const x = brandNew;',
+  ];
+  for (const code of cases) {
+    const errors = await compassErrors(code);
+    assert.equal(errors.length, 1, code);
+    assert.match(errors[0], /Compass never writes/);
+  }
+  assert.deepEqual(
+    await compassErrors(
+      'import { forecast } from "@/lib/money/forecast";\nimport { loadToday } from "@/lib/money/load";\nexport const x = [forecast, loadToday];',
+    ),
+    [],
+  );
+});
