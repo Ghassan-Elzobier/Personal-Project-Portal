@@ -23,6 +23,7 @@ import { TimedChecklist } from "@/app/life/checklist";
 import { WeighForm } from "@/app/life/weigh-form";
 import { AffordAnswer } from "@/app/life/money/afford-answer";
 import { DailyBars } from "@/components/daily-bars";
+import { PortalMark } from "@/components/portal-mark";
 import { Donut } from "@/components/donut";
 import { TodoRow } from "@/components/todos";
 
@@ -109,6 +110,17 @@ export default async function DesignPage() {
           <Swatches colours={WORK_COLOURS} />
           <Swatches colours={ACCENTS} />
           <Swatches colours={LIFE_COLOURS} />
+        </div>
+      </Section>
+
+      <Section
+        title="Brand"
+        note="The portal mark, a rippling gateway with a gold star: the favicon, the home-screen icon and the logo in the header and on the sign-in page. It moves gently, and holds still when the system asks for less motion."
+      >
+        <div className="flex flex-wrap items-end gap-6 card">
+          <PortalMark className="h-32 w-24" label="The portal mark" />
+          <PortalMark className="h-16 w-12" />
+          <PortalMark />
         </div>
       </Section>
 

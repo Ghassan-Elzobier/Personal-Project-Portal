@@ -9,13 +9,20 @@ import { QuickAdd } from "./quick-add";
 import { TodoQuickAdd } from "./todos";
 import { SessionPill } from "./session-timer";
 import { now } from "@/lib/dates/clock";
+import { PortalMark } from "./portal-mark";
 
 export const SPACE_COOKIE = "portal-space";
 
 function Brand() {
   return (
-    <Link href="/" className="shrink-0 text-xl font-bold text-muted transition-colors hover:text-white">
-      Ghassan<span className="text-lavender">.</span>portal
+    <Link
+      href="/"
+      className="flex shrink-0 items-center gap-1 text-xl font-bold text-muted transition-colors hover:text-white sm:gap-2"
+    >
+      <PortalMark className="h-7 w-5.25 sm:h-8 sm:w-6" />
+      <span>
+        Ghassan<span className="text-lavender">.</span>portal
+      </span>
     </Link>
   );
 }
@@ -23,7 +30,7 @@ function Brand() {
 function Bar({ children }: { children?: React.ReactNode }) {
   return (
     <div className="sticky top-0 z-20 w-full bg-primary/80 backdrop-blur-lg">
-      <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 c-space py-2">
+      <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 c-space py-2 sm:gap-x-4">
         <Brand />
         {children}
       </div>

@@ -154,7 +154,7 @@ export function SpaceSwitch({ initial }: { initial: SpaceKey }) {
             const href = e.currentTarget.getAttribute("href");
             setTap(href === window.location.pathname + window.location.search ? null : { space: s, on: pathname });
           }}
-          className={`flex min-h-9 items-center rounded-full px-3.5 font-medium transition ${shown === s ? (s === "life" ? "bg-mint text-primary" : "bg-lavender text-white") : "text-muted hover:text-white"}`}
+          className={`flex min-h-9 items-center rounded-full px-3 font-medium transition sm:px-3.5 ${shown === s ? (s === "life" ? "bg-mint text-primary" : "bg-lavender text-white") : "text-muted hover:text-white"}`}
         >
           {s === "work" ? "Work" : "Life"}
         </Link>

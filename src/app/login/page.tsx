@@ -5,6 +5,7 @@ import { safeNext } from "@/lib/auth/safe-next";
 import { supabaseConfigured } from "@/lib/supabase/server";
 import { signInWithGoogle } from "./actions";
 import { LoginForm } from "./login-form";
+import { PortalMark } from "@/components/portal-mark";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -28,6 +29,7 @@ export default async function LoginPage({
     <div className="mx-auto mt-16 max-w-md">
       <div className="space-y-6 card p-8">
         <div className="space-y-2">
+          <PortalMark className="mb-4 h-16 w-12" />
           <p className="eyebrow">Study and rendering progress</p>
           <h1 className="text-3xl font-bold">Sign in</h1>
           <p className="subtext">Mentors: use the email you were invited with.</p>

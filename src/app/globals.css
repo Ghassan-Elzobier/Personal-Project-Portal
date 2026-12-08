@@ -235,3 +235,89 @@ dialog.sheet::backdrop {
     animation: none;
   }
 }
+
+/* The portal mark (src/components/portal-mark.tsx): each ripple turns at its own pace
+   and the star and its sparkles shine. A still frame (reduced motion, screenshots)
+   shows the mark as drawn. Its colours are its own artwork, named here. */
+.portal-mark {
+  --portal-halo: #4d6bff;
+  --portal-ripple-0: #8fb8ff;
+  --portal-ripple-1: #5b7cff;
+  --portal-ripple-2: #4a33c4;
+  --portal-ripple-3: #2e1f96;
+  --portal-ripple-4: #1d1463;
+  --portal-ripple-5: #120c3f;
+  --portal-ripple-edge: #cfe0ff;
+  --portal-star-light: #ffe7a1;
+  --portal-star-dark: #e0a133;
+  --portal-star-glow: #ffd66b;
+  --portal-star-haze: #ffb84d;
+  --portal-sparkle: #fff4cf;
+}
+.portal-band,
+.portal-star,
+.portal-sparkle {
+  transform-box: view-box;
+}
+.portal-band {
+  transform-origin: 32px 32px;
+  animation: portal-turn 24s linear infinite;
+}
+.portal-band-1 {
+  animation-duration: 30s;
+  animation-direction: reverse;
+}
+.portal-band-2 {
+  animation-duration: 22s;
+}
+.portal-band-3 {
+  animation-duration: 18s;
+  animation-direction: reverse;
+}
+.portal-band-4 {
+  animation-duration: 14s;
+}
+.portal-band-5 {
+  animation-duration: 11s;
+  animation-direction: reverse;
+}
+.portal-star {
+  transform-origin: 32px 32.5px;
+  animation: portal-shine 3.2s ease-in-out infinite alternate;
+}
+.portal-sparkle {
+  animation: portal-twinkle 2.4s ease-in-out infinite alternate;
+}
+.portal-sparkle-1 {
+  transform-origin: 42px 16.5px;
+}
+.portal-sparkle-2 {
+  transform-origin: 22.5px 46px;
+  animation-duration: 1.9s;
+  animation-delay: -1.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-mark * {
+    animation: none !important;
+  }
+}
+@keyframes portal-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes portal-shine {
+  to {
+    transform: scale(1.08);
+  }
+}
+@keyframes portal-twinkle {
+  from {
+    opacity: 0.5;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}

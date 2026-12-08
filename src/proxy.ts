@@ -23,8 +23,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // exercises/ holds openly licensed drawings for the gym page: no session needed.
-    "/((?!_next/static|_next/image|exercises/|favicon.ico|icon.svg|robots.txt|manifest.webmanifest).*)",
+    // exercises/ holds openly licensed drawings for the gym page, and icons/ the app
+    // icons a phone fetches when it installs the portal: no session needed.
+    "/((?!_next/static|_next/image|exercises/|icons/|favicon.ico|icon.svg|apple-icon.png|robots.txt|manifest.webmanifest).*)",
     // The proxy runs before static files, so it can refuse the build's source maps.
     "/_next/static/(.*\\.map)",
   ],

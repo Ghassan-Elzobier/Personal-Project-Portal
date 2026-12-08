@@ -72,6 +72,19 @@ button: `<ToggleChip pressed={on} onClick={...}>` for a button, `<ToggleChip hre
 active={on}>` for a filter link. It is 44 px tall, and "on" is lavender in Work and mint
 with `space="life"`.
 
+## Brand mark
+
+The portal mark is a standing, rippling gateway with a gold four-pointed star in it,
+on a transparent background. `src/app/icon.svg` is the source: the favicon, and the
+drawing the other icons are rendered from (`public/favicon.ico` at 16, 32 and 48 px;
+`public/icons/` at 192 and 512 px). Two icons need a solid background, so they put
+the gateway on the night gradient: the maskable one in `public/icons/`, with the
+artwork in the middle 80% for Android's crop, and `src/app/apple-icon.png` at 180 px.
+`PortalMark` (`src/components/portal-mark.tsx`) is the same drawing inline, so it can
+move in the header and on the sign-in page; its motion is in `globals.css` and stops
+for reduced motion. Change the drawing in both places, then re-render the PNGs and
+the ICO from it.
+
 ## Known debt
 
 - Lab figures shrink on phones until Chrome clamps their text, so labels crowd
