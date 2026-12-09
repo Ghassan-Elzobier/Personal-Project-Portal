@@ -26,6 +26,7 @@ import {
   type RoutineItem,
 } from "../life/state.ts";
 import type { Block } from "./schedule.ts";
+import { holdsTime } from "./life-plan.ts";
 
 export type DayItem = {
   key: string;
@@ -129,7 +130,8 @@ export function yourDay(
   let carried: DayItem[] = [];
   let carriedMore = 0;
   // The Schedule's time, shared by every offer below so no two are offered the same time.
-  const taken: Taken[] = (blocks ?? []).map((b) => ({ date: b.date, start: b.start, end: b.end }));
+  // An invite not said yes or maybe to shows, but its time is free to offer.
+  const taken: Taken[] = (blocks ?? []).filter(holdsTime).map((b) => ({ date: b.date, start: b.start, end: b.end }));
 
   if (blocks) {
     for (const b of blocks.filter((x) => x.date === date)) items.push(fromBlock(b, date, routine, s));

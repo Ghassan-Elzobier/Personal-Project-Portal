@@ -4,7 +4,7 @@ import { googleConfigured, googleConnection, listEvents } from "../calendar/goog
 import { attempt, openTasks, toView, type TaskView } from "./data";
 import { listTasks } from "../tasks/tracker";
 import { isProjectKey, PROJECTS, projectDef } from "../config/projects";
-import { isUnanswered, type InviteResponse } from "../calendar/study-events";
+import type { InviteResponse } from "../calendar/study-events";
 import { addDays, weekOf, zonedParts, type Week } from "../dates/week";
 import { midnightIn } from "../dates/week";
 import type { AgendaItem } from "../life/agenda";
@@ -69,8 +69,6 @@ export type ScheduleWeek = {
   unscheduled: Unscheduled[];
   errors: string[];
   google: GoogleState;
-  /** Invites not said yes or maybe to, left off the grid. */
-  hiddenInvites: number;
   /** The Life plan's items this week, where they ended up. */
   life: AgendaItem[];
   /** The plan's copies already in Google Calendar, for the sync. */
@@ -127,7 +125,6 @@ export function workBlocks(tasks: TaskView[], tz: string): Block[] {
 export async function loadScheduleWeek(
   week: Week,
   options: {
-    showInvites?: boolean;
     /** The Life state when the caller has it already, so it is read once. null leaves Life out. */
     life?: LoadedLife | Promise<LoadedLife> | null;
   } = {},
@@ -172,7 +169,6 @@ export async function loadScheduleWeek(
   const unscheduled = toPlan(tasks, { weekStartsAt: week.startsAt, now: now(), timeZone: tz });
 
   let google: GoogleState;
-  const hidden = new Set<string>();
   const mirrors: Mirror[] = [];
   if (calendar === "not-configured" || calendar === "not-connected") {
     google = calendar;
@@ -198,10 +194,6 @@ export async function loadScheduleWeek(
           continue;
         }
         if (e.study?.role === "slot") continue;
-        if (!e.study && isUnanswered(e.response) && !options.showInvites) {
-          hidden.add(e.id);
-          continue;
-        }
         const study = e.study;
         const owner = study ? titles.get(study.task) : undefined;
         const projectKey = study?.project && isProjectKey(study.project) ? study.project : owner?.project;
@@ -251,5 +243,5 @@ export async function loadScheduleWeek(
   }
 
   blocks.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
-  return { week, days, blocks, unscheduled, errors, google, hiddenInvites: hidden.size, life, mirrors };
+  return { week, days, blocks, unscheduled, errors, google, life, mirrors };
 }
