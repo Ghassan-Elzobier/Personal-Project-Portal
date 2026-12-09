@@ -172,6 +172,13 @@ async function me(): Promise<string> {
   return user.gid;
 }
 
+/**
+ * Who the token belongs to, for reads: asked once per request (React.cache, never
+ * shared between requests), so a page that lists the owner's work and the team's
+ * milestones asks Asana once. Changes call me() and read it live.
+ */
+const meOnce = cache(me);
+
 /** A task the owner may change, read fresh; refuses anything else. */
 async function mine(gid: string, owner: string, workspace: string): Promise<AsanaWorkTask> {
   if (!isGid(gid)) throw new WorkAsanaError("That is not in your work Asana.", 404);
@@ -308,13 +315,22 @@ async function allowedGids(workspace: string): Promise<string[]> {
 /** At most this many tasks are added in one run, so a first run stays within a request; the next run adds the rest. */
 const GATHER_MAX = 40;
 
+/**
+ * A project's name and workspace, read once per request (React.cache, never shared
+ * between requests): the timeline checks each allowed project in projectMilestones
+ * and again in projects().
+ */
+const projectRead = cache((gid: string) =>
+  call<{ gid?: unknown; name?: unknown; workspace?: { gid?: unknown } }>(
+    `/projects/${gid}?opt_fields=name,workspace.gid`,
+  ),
+);
+
 /** An allowed project, checked live to be in the work workspace; refuses anything else. */
 async function allowedProject(gid: string, workspace: string): Promise<{ gid: string; name: string }> {
   // Checked live too, so a gid set for the wrong workspace never takes work there.
   if (!(await allowedGids(workspace)).includes(gid)) throw new WorkAsanaError(NOT_ALLOWED, 403);
-  const p = await call<{ gid?: unknown; name?: unknown; workspace?: { gid?: unknown } }>(
-    `/projects/${gid}?opt_fields=name,workspace.gid`,
-  );
+  const p = await projectRead(gid);
   if (p.workspace?.gid !== workspace || !isGid(p.gid) || typeof p.name !== "string")
     throw new WorkAsanaError(NOT_ALLOWED, 403);
   return { gid: p.gid, name: p.name };
@@ -333,21 +349,23 @@ async function sectionsProject(sectionGid: string, workspace: string): Promise<s
 export const asanaTracker: WorkTracker = {
   async listMine() {
     const { workspace } = settings();
-    const owner = await me();
-    let tasks: AsanaWorkTask[];
-    try {
-      tasks = await openTasks({ assignee: "me", workspace });
-    } catch (e) {
+    // Both start together: the tasks query asks for "me", so it doesn't wait for the
+    // gid, which only filters the answer. Who the token is still speaks first when both fail.
+    const [who, read] = await Promise.allSettled([meOnce(), openTasks({ assignee: "me", workspace })]);
+    if (who.status === "rejected") throw who.reason;
+    const owner = who.value;
+    if (read.status === "rejected") {
       // The token can't see the workspace's tasks at all: say so, rather than "not in your work Asana".
-      if (noAccess(e)) throw new WorkAsanaError(WORKSPACE_CLOSED, e.status);
-      throw e;
+      if (noAccess(read.reason)) throw new WorkAsanaError(WORKSPACE_CLOSED, read.reason.status);
+      throw read.reason;
     }
+    const tasks = read.value;
     return tasks.map((t) => fromAsana(t, owner, workspace)).filter((i): i is WorkItem => i !== null);
   },
 
   async projectMilestones() {
     const { workspace } = settings();
-    const [owner, allowed] = await Promise.all([me(), allowedGids(workspace)]);
+    const [owner, allowed] = await Promise.all([meOnce(), allowedGids(workspace)]);
     const read = await eachAtMost(allowed, async (gid): Promise<AsanaWorkTask[]> => {
       try {
         await allowedProject(gid, workspace);
@@ -375,9 +393,7 @@ export const asanaTracker: WorkTracker = {
     const found = await Promise.all(
       allowed.map(async (gid): Promise<WorkProject | typeof LEFT_OUT | null> => {
         try {
-          const p = await call<{ gid?: unknown; name?: unknown; workspace?: { gid?: unknown } }>(
-            `/projects/${gid}?opt_fields=name,workspace.gid`,
-          );
+          const p = await projectRead(gid);
           // A project from another workspace is left out, so a mistyped gid can't open a door.
           if (p.workspace?.gid !== workspace || !isGid(p.gid) || typeof p.name !== "string") return null;
           const sections = await call<{ gid?: unknown; name?: unknown }[]>(`/projects/${gid}/sections?opt_fields=name`);
