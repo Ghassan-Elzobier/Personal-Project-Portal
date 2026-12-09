@@ -189,7 +189,9 @@ createServer(async (req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/__slow") {
     const body = await readBody(req);
-    slowMs = Math.max(0, Math.min(Number(body?.ms ?? 0) || 0, 10_000));
+    const requestedMs = Number(body?.ms);
+    const boundedMs = Number.isFinite(requestedMs) ? Math.trunc(requestedMs) : 0;
+    slowMs = Math.max(0, Math.min(boundedMs, 2_000));
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/__calls") return send(res, 200, calls);
