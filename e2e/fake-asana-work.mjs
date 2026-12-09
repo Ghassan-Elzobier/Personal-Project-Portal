@@ -189,9 +189,10 @@ createServer(async (req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/__slow") {
     const body = await readBody(req);
-    const requestedMs = Number(body?.ms);
-    const boundedMs = Number.isFinite(requestedMs) ? Math.trunc(requestedMs) : 0;
-    slowMs = Math.max(0, Math.min(boundedMs, 2_000));
+    // An explicit bounds check (not Math.min) so CodeQL sees the delay is capped at 2 s.
+    const requestedMs = Math.trunc(Number(body?.ms));
+    if (requestedMs > 0 && requestedMs <= 2_000) slowMs = requestedMs;
+    else slowMs = requestedMs > 2_000 ? 2_000 : 0;
     return send(res, 204);
   }
   if (req.method === "GET" && url.pathname === "/__calls") return send(res, 200, calls);
