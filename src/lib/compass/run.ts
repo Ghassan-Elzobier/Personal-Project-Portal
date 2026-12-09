@@ -5,6 +5,7 @@ import { dateIn, zonedParts } from "../dates/week";
 import { askClaudeUsage, claudeReady } from "../ai/claude";
 import { keyHash } from "../money/keys";
 import { runAsCompassJob } from "../supabase/job";
+import type { JobRefusal } from "../supabase/job-window";
 import { cardRoom, collectCandidates, inQuietHours } from "./collect";
 import { composeCards, type Composed } from "./compose";
 import { loadSnapshot } from "./load";
@@ -37,7 +38,7 @@ import {
 // phone when they turned push on (push.ts, push-send.ts).
 
 export type RunResult =
-  | { ran: false; code: "NOT_NOW" | "NOT_REGISTERED" }
+  | { ran: false; code: "NOT_NOW" | JobRefusal }
   | {
       ran: true;
       reason: Slot | "events";
@@ -49,50 +50,54 @@ export type RunResult =
     };
 
 export async function runCompass(cronSecret: string): Promise<RunResult> {
-  return runAsCompassJob(compassJobKey(cronSecret), async () => {
-    const tz = timeZone();
-    const at = now();
-    const date = dateIn(at, tz);
-    const read = await readRun(date).catch((e: unknown) => {
-      if (e instanceof CompassStoreError && e.code === "REFUSED") return null;
-      throw e;
-    });
-    // Refused: the owner has not registered this deployment's key yet.
-    if (read === null) return { ran: false, code: "NOT_REGISTERED" };
-    const { known, events } = parseRunRead(read, tz);
-    const reason = runReason(zonedParts(at, tz).minutes, events);
-    if (!reason) return { ran: false, code: "NOT_NOW" };
+  return runAsCompassJob(
+    compassJobKey(cronSecret),
+    async () => {
+      const tz = timeZone();
+      const at = now();
+      const date = dateIn(at, tz);
+      const read = await readRun(date).catch((e: unknown) => {
+        if (e instanceof CompassStoreError && e.code === "REFUSED") return null;
+        throw e;
+      });
+      // Refused: the owner has not registered this deployment's key yet.
+      if (read === null) return { ran: false, code: "NOT_REGISTERED" };
+      const { known, events } = parseRunRead(read, tz);
+      const reason = runReason(zonedParts(at, tz).minutes, events);
+      if (!reason) return { ran: false, code: "NOT_NOW" };
 
-    // Memory is a help, not a need: a run without it goes on as before.
-    const memory = await readMemory(date).catch(() => null);
-    const snapshot = await loadSnapshot();
-    const month = monthOf(date);
-    const room = cardRoom(known);
-    // The owner's watches outrank every model idea: their cards take room first.
-    const watched = inQuietHours(snapshot.now) ? [] : watchCards(snapshot, parseWatches(memory), known, room);
-    const taken = new Set(watched.map((c) => c.dedupe));
-    const composed = await composeCards(
-      {
-        snapshot,
-        candidates: collectCandidates(snapshot, known).filter((c) => !taken.has(c.dedupe)),
-        known,
-        room: room - watched.length,
-        notes: memoryNotes(parseRemembered(memory)),
-      },
-      {
-        ask: claudeReady() ? askClaudeUsage : null,
-        spent: () => readSpend(month),
-        record: (r) => recordSpend(month, r),
-      },
-    );
-    const { by, why } = composed;
-    const cards = [...watched, ...composed.cards];
-    const stored = await storeCards(cardRows(cards), events.at(-1)?.id ?? null);
-    // The urgent new ones also reach the owner's phone, when push is on (push.ts). It
-    // never throws: the cards are in the inbox already.
-    const pushed = stored > 0 ? await pushCards({ cronSecret, cards, known, date, now: snapshot.now }) : 0;
-    return { ran: true, reason, cards: cards.length, stored, pushed, by, ...(why ? { why } : {}) };
-  });
+      // Memory is a help, not a need: a run without it goes on as before.
+      const memory = await readMemory(date).catch(() => null);
+      const snapshot = await loadSnapshot();
+      const month = monthOf(date);
+      const room = cardRoom(known);
+      // The owner's watches outrank every model idea: their cards take room first.
+      const watched = inQuietHours(snapshot.now) ? [] : watchCards(snapshot, parseWatches(memory), known, room);
+      const taken = new Set(watched.map((c) => c.dedupe));
+      const composed = await composeCards(
+        {
+          snapshot,
+          candidates: collectCandidates(snapshot, known).filter((c) => !taken.has(c.dedupe)),
+          known,
+          room: room - watched.length,
+          notes: memoryNotes(parseRemembered(memory)),
+        },
+        {
+          ask: claudeReady() ? askClaudeUsage : null,
+          spent: () => readSpend(month),
+          record: (r) => recordSpend(month, r),
+        },
+      );
+      const { by, why } = composed;
+      const cards = [...watched, ...composed.cards];
+      const stored = await storeCards(cardRows(cards), events.at(-1)?.id ?? null);
+      // The urgent new ones also reach the owner's phone, when push is on (push.ts). It
+      // never throws: the cards are in the inbox already.
+      const pushed = stored > 0 ? await pushCards({ cronSecret, cards, known, date, now: snapshot.now }) : 0;
+      return { ran: true, reason, cards: cards.length, stored, pushed, by, ...(why ? { why } : {}) };
+    },
+    (code): RunResult => ({ ran: false, code }),
+  );
 }
 
 /** Whether this deployment's runs are let in: null when CRON_SECRET is not set. Owner's session. */
