@@ -4,8 +4,8 @@
 // The portal has two spaces. Work is study, the renderer, the job hunt and
 // client projects; Life is meals, the kitchen, the gym, the body, money and
 // private to-dos. Today and Schedule belong to both, so the day's plan never
-// splits in two. Mentors only ever see Work, and only the tools whose roles
-// include them: never Clients or Work Asana.
+// splits in two, and Compass sits under both More menus. Mentors only ever see
+// Work, and only the tools whose roles include them: never Clients or Work Asana.
 
 export type Role = "owner" | "mentor";
 export type Space = "work" | "life" | "shared";
@@ -51,6 +51,7 @@ export type Tool = {
     | "job-hunt"
     | "tasks"
     | "schedule"
+    | "compass"
     | "log"
     | "week"
     | "timeline"
@@ -104,6 +105,16 @@ export const TOOLS: readonly Tool[] = [
     roles: ["owner"],
     space: "shared",
     group: "primary",
+    section: "plan",
+  },
+  {
+    key: "compass",
+    title: "Compass",
+    href: "/compass",
+    description: "Every suggestion Compass has, what it remembers, and phone alerts.",
+    roles: ["owner"],
+    space: "shared",
+    group: "more",
     section: "plan",
   },
   {
