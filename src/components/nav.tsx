@@ -66,10 +66,12 @@ export async function Nav() {
     );
   }
 
+  // Shared places that are used less (Compass) sit at the top of both More menus.
+  const sharedMore = pick("shared", "more");
   const spaces: NavSpaces = {
     shared: pick("shared", "primary"),
-    work: { primary: pick("work", "primary"), more: pick("work", "more") },
-    life: { primary: pick("life", "primary"), more: pick("life", "more") },
+    work: { primary: pick("work", "primary"), more: [...sharedMore, ...pick("work", "more")] },
+    life: { primary: pick("life", "primary"), more: [...sharedMore, ...pick("life", "more")] },
   };
   const stored = (await cookies()).get(SPACE_COOKIE)?.value;
   const initial = stored === "life" ? "life" : "work";

@@ -40,3 +40,12 @@ test("a menu with a link outside every section stays one untitled list", () => {
   const links: { href: string; section?: Section }[] = [{ href: "/" }, ...toolsFor("owner").slice(0, 9)];
   assert.deepEqual(menuSections(links), [{ links }]);
 });
+
+test("Compass sits under Plan in both More menus for the owner, and never in a mentor's nav", () => {
+  assert.ok(!toolsFor("mentor").some((t) => t.href === "/compass"));
+  const compass = toolsFor("owner").filter((t) => t.href === "/compass");
+  assert.equal(compass.length, 1);
+  assert.equal(compass[0].space, "shared");
+  assert.equal(compass[0].group, "more");
+  assert.equal(compass[0].section, "plan");
+});
