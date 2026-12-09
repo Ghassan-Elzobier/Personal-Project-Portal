@@ -81,6 +81,8 @@ export type WorkTracker = {
    * Asana would not open (moved, deleted or no longer shared), by gid.
    */
   projects(): Promise<{ projects: WorkProject[]; leftOut: string[] }>;
+  /** One of the owner's own tasks or milestones, read fresh; refuses anything else. */
+  get(gid: string): Promise<WorkItem>;
   add(input: NewWork): Promise<WorkItem>;
   update(gid: string, change: WorkChange): Promise<WorkItem>;
   /**
@@ -95,6 +97,8 @@ export type Gathered = {
   project: string | null;
   added: number;
   left: number;
+  /** Tasks Asana refused to add to it (no edit right on the task, say): skipped, so the rest still go in. */
+  refused: number;
   /** The portfolio, when one is set: how many projects went in. */
   portfolio: string | null;
   projectsAdded: number;
@@ -397,6 +401,12 @@ export const asanaTracker: WorkTracker = {
     };
   },
 
+  async get(gid) {
+    const { workspace } = settings();
+    const owner = await me();
+    return shaped(await mine(gid, owner, workspace), owner, workspace);
+  },
+
   async add(input) {
     const { workspace } = settings();
     if (input.projectGid !== null) await allowedProject(input.projectGid, workspace);
@@ -473,13 +483,20 @@ export const asanaTracker: WorkTracker = {
     if (!project && !portfolio && !portfolioError) return null;
     let added = 0;
     let left = 0;
+    let refused = 0;
     if (project) {
       const missing = missingFrom(items, project.gid);
       const now = missing.slice(0, GATHER_MAX);
       for (const item of now) {
-        await call(`/tasks/${item.gid}/addProject`, { method: "POST", body: { project: project.gid } });
+        try {
+          await call(`/tasks/${item.gid}/addProject`, { method: "POST", body: { project: project.gid } });
+          added++;
+        } catch (e) {
+          // One task Asana won't let the token change must not stop every task after it, on every run.
+          if (!noAccess(e)) throw e;
+          refused++;
+        }
       }
-      added = now.length;
       left = missing.length - now.length;
     }
     let projectsAdded = 0;
@@ -497,6 +514,7 @@ export const asanaTracker: WorkTracker = {
       project: project?.name ?? null,
       added,
       left,
+      refused,
       portfolio: portfolio?.name ?? null,
       projectsAdded,
       portfolioError,

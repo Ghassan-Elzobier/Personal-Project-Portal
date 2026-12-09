@@ -458,6 +458,7 @@ function blockStyle(block: Block): string {
       ? "bg-royal/20 ring-royal/30 text-body"
       : "bg-gradient-to-b from-royal/60 to-lavender/50 ring-lavender/40 text-white";
   }
+  if (block.workTask) return "bg-ice/20 ring-ice/50 text-sky-100";
   if (block.source === "plan" && block.clash)
     return `${LIFE_KINDS[(block.kind ?? "other") as LifeKind]?.className ?? LIFE_KINDS.other.className} !ring-2 !ring-coral`;
   if (block.kind && block.kind in LIFE_KINDS) return LIFE_KINDS[block.kind as LifeKind].className;
@@ -758,9 +759,11 @@ function EditBlockForm({
             ? `${block.project ?? "Study"}${isSession ? " · session" : ""}`
             : block.kind
               ? LIFE_KINDS[block.kind as LifeKind]?.label
-              : block.invite
-                ? `Google Calendar · ${INVITE_LABEL[block.invite]}`
-                : "Google Calendar"}
+              : block.workTask
+                ? "Work Asana"
+                : block.invite
+                  ? `Google Calendar · ${INVITE_LABEL[block.invite]}`
+                  : "Google Calendar"}
         </p>
         <h2 className="text-xl font-semibold">{block.title}</h2>
         <p className="text-sm text-muted">
@@ -837,7 +840,7 @@ function EditBlockForm({
           </>
         )}
         <TaskLink href={block.url} className="btn-ghost">
-          {isWork ? "Open task" : "Open in Google"}
+          {isWork ? "Open task" : block.workTask ? "Open in Asana" : "Open in Google"}
         </TaskLink>
       </div>
     </div>

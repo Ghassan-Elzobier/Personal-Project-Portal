@@ -41,3 +41,23 @@ test("unanswered and declined invites are hidden, accepted and maybe are kept", 
   assert.equal(isUnanswered("tentative"), false);
   assert.equal(isUnanswered(null), false);
 });
+
+// Work blocks, appended so the tests above stay as they were.
+import { workTag } from "./study-events.ts";
+
+test("a work block keeps its task and only an Asana link", () => {
+  const url = "https://app.asana.com/1/111/project/222/task/333";
+  assert.deepEqual(readTag(workTag("333", url)), { type: "work", task: "333", url });
+  assert.deepEqual(readTag(workTag("333", null)), { type: "work", task: "333", url: null });
+  assert.deepEqual(workTag("333", "https://example.test/333"), { portalWorkTask: "333" });
+  assert.deepEqual(readTag({ portalWorkTask: "333", portalWorkUrl: "javascript:alert(1)" }), {
+    type: "work",
+    task: "333",
+    url: null,
+  });
+  assert.equal(readTag({ portalWorkTask: "x333" }), null);
+});
+
+test("work blocks can be moved and deleted", () => {
+  assert.equal(isEditable({ type: "work", task: "333", url: null }), true);
+});

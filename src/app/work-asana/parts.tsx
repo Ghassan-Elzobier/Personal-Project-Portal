@@ -4,8 +4,12 @@ import { useState, useTransition, type FormEvent } from "react";
 import { ActionButton } from "@/app/life/kit";
 import { toast } from "@/components/toaster";
 import { Fold } from "@/components/ui";
+import { parseClock } from "@/lib/dates/week";
 import { NAME_MAX, type WorkItem, type WorkProject } from "@/lib/work/work";
-import { addWork, gatherNow, moveToSection, rename, setDone, setDue, setStart } from "./actions";
+import { addWork, blockTime, gatherNow, moveToSection, rename, setDone, setDue, setStart } from "./actions";
+
+/** Lengths offered for a block of time on a task, in minutes. */
+const LENGTHS = [30, 45, 60, 90, 120, 180, 240];
 
 // The Work Asana page's controls: the form that adds a task or milestone, and each
 // item's buttons. Everything else on the page is drawn on the server from a live
@@ -211,6 +215,7 @@ export function ItemControls({ item, projects }: { item: WorkItem; projects: Wor
           </label>
         ))}
       </div>
+      {item.kind === "task" && <BlockTime item={item} />}
       <Fold title="Rename">
         <form onSubmit={submitName} className="flex flex-wrap items-end gap-3 pt-2">
           <label className="block min-w-0 flex-1 basis-56">
@@ -231,6 +236,76 @@ export function ItemControls({ item, projects }: { item: WorkItem; projects: Wor
         </form>
       </Fold>
     </div>
+  );
+}
+
+/**
+ * Blocks time on a task in Google Calendar, linked back to it, so it shows on the
+ * Schedule beside study and life. Nothing changes in Asana.
+ */
+function BlockTime({ item }: { item: WorkItem }) {
+  const [pending, start] = useTransition();
+  const [date, setDate] = useState("");
+  const [at, setAt] = useState("09:00");
+  const [minutes, setMinutes] = useState(60);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const from = parseClock(at);
+    if (from === null) return void toast("Pick a start time.", { tone: "error" });
+    start(async () => {
+      const r = await blockTime(item.gid, date, from, minutes);
+      if (r.error !== undefined) return void toast(r.error, { tone: "error" });
+      toast("Time blocked in your calendar.");
+    });
+  };
+
+  return (
+    <Fold title="Block time">
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-3 pt-2">
+        <label className="block">
+          <span className="field-label">Day</span>
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            required
+            aria-label={`Day to work on ${item.name}`}
+            className="field-input min-h-11 w-auto"
+          />
+        </label>
+        <label className="block">
+          <span className="field-label">Start</span>
+          <input
+            type="time"
+            step={300}
+            value={at}
+            onChange={(e) => setAt(e.target.value)}
+            required
+            aria-label={`Start time for ${item.name}`}
+            className="field-input min-h-11 w-auto"
+          />
+        </label>
+        <label className="block">
+          <span className="field-label">Length</span>
+          <select
+            value={minutes}
+            onChange={(e) => setMinutes(Number(e.target.value))}
+            aria-label={`Length of time on ${item.name}`}
+            className="field-input min-h-11 w-auto"
+          >
+            {LENGTHS.map((m) => (
+              <option key={m} value={m}>
+                {m < 60 ? `${m} min` : `${m / 60} h`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="btn-soft" disabled={pending} aria-busy={pending}>
+          {pending ? "Blocking…" : "Block time"}
+        </button>
+      </form>
+    </Fold>
   );
 }
 

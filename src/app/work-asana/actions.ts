@@ -2,6 +2,7 @@
 
 import { requireOwner } from "@/lib/auth/access";
 import * as ops from "@/lib/work/operations";
+import { scheduleWorkTask } from "@/lib/portal/operations";
 
 // The Work Asana page's buttons and forms. Each checks for the owner, then runs the
 // shared operation, so a button and a Claude tool can never allow different things.
@@ -49,4 +50,11 @@ export async function rename(gid: string, name: string) {
 export async function gatherNow() {
   await requireOwner();
   return outcome(await ops.gatherNow());
+}
+
+/** Blocks time on the task in Google Calendar, linked back to it. Asana itself doesn't change. */
+export async function blockTime(gid: string, date: string, start: number, duration: number) {
+  await requireOwner();
+  const r = await scheduleWorkTask({ gid, date, start, duration });
+  return r.error !== undefined ? { error: r.error } : {};
 }

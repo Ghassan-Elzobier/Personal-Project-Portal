@@ -25,7 +25,8 @@ export type Block = {
   id: string;
   /**
    * asana: a task's own slot. session: more study time on a task, kept in Google.
-   * google: any other event. plan: from the Life plan, changed in Life.
+   * google: any other event, including blocks of time on work Asana tasks
+   * (workTask). plan: from the Life plan, changed in Life.
    */
   source: "asana" | "session" | "google" | "plan";
   title: string;
@@ -39,6 +40,8 @@ export type Block = {
   project?: string;
   /** The task a study block belongs to. */
   taskGid?: string;
+  /** Time on a work Asana task: the task's gid. Such a block is a portal-made Google event, url its Asana link. */
+  workTask?: string;
   /** Someone else's invite: how it was answered. */
   invite?: InviteResponse;
   stage?: string | null;
@@ -217,9 +220,10 @@ export async function loadScheduleWeek(
                 source: "google",
                 title: e.title,
                 ...piece,
-                url: e.url,
-                editable: e.kind !== null,
+                url: e.work?.url ?? e.url,
+                editable: e.kind !== null || e.work !== null,
                 kind: e.kind,
+                ...(e.work ? { workTask: e.work.task } : {}),
                 seriesId: e.seriesId,
                 invite: e.response && e.response !== "accepted" ? e.response : undefined,
               };

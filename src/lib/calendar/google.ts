@@ -9,6 +9,8 @@ import {
   selfResponse,
   STUDY_COLOR,
   studyTag,
+  WORK_COLOR,
+  workTag,
   type InviteResponse,
   type StudyRole,
 } from "./study-events";
@@ -187,6 +189,8 @@ export type CalendarEvent = {
   kind: LifeKind | null;
   /** Set for study time the portal put in the calendar. */
   study: { task: string; role: StudyRole; project: string | null } | null;
+  /** Set for time on a work Asana task the portal put in the calendar. */
+  work: { task: string; url: string | null } | null;
   /** The owner's answer when this is someone else's invite. */
   response: InviteResponse | null;
   /** Set on the calendar copy of a Life plan item: its key. The plan, not the event, is the source. */
@@ -221,6 +225,7 @@ export async function listEvents(from: Date, to: Date): Promise<CalendarEvent[]>
         url: e.htmlLink,
         kind: tag?.type === "life" ? tag.kind : null,
         study: tag?.type === "study" ? { task: tag.task, role: tag.role, project: tag.project } : null,
+        work: tag?.type === "work" ? { task: tag.task, url: tag.url } : null,
         response: selfResponse(e.attendees),
         mirror: e.extendedProperties?.private?.portalLife ?? null,
       });
@@ -320,9 +325,39 @@ export async function createStudySession(
   });
 }
 
-/** Moves or resizes one occurrence. Only life blocks and study sessions the portal made can be changed. */
-export async function moveLifeBlock(eventId: string, date: string, start: number, duration: number): Promise<void> {
-  await assertPortalEvent(eventId);
+/**
+ * Blocks time on one of the owner's work Asana tasks. The event keeps the task's
+ * name, its gid and its link, nothing more; the task itself stays in Asana.
+ */
+export async function createWorkBlock(
+  task: { gid: string; name: string; url: string | null },
+  input: { date: string; start: number; duration: number },
+): Promise<{ id: string }> {
+  const tz = timeZone();
+  const tag = workTag(task.gid, task.url);
+  return api<{ id: string }>(`${cal()}/events`, {
+    method: "POST",
+    body: {
+      summary: task.name,
+      ...(tag.portalWorkUrl ? { description: `Work Asana task: ${tag.portalWorkUrl}` } : {}),
+      start: { dateTime: wallClock(input.date, input.start), timeZone: tz },
+      end: { dateTime: wallClock(input.date, input.start + input.duration), timeZone: tz },
+      colorId: WORK_COLOR,
+      reminders: { useDefault: false, overrides: [] },
+      extendedProperties: { private: tag },
+    },
+  });
+}
+
+/** Moves or resizes one occurrence. Only life blocks, study sessions and work blocks the portal made can be changed. */
+export async function moveLifeBlock(
+  eventId: string,
+  date: string,
+  start: number,
+  duration: number,
+  only?: "work",
+): Promise<void> {
+  await assertPortalEvent(eventId, only);
   const tz = timeZone();
   await api(`${cal()}/events/${encodeURIComponent(eventId)}`, {
     method: "PATCH",
@@ -333,19 +368,22 @@ export async function moveLifeBlock(eventId: string, date: string, start: number
   });
 }
 
-/** Deletes one occurrence, or the whole series. Only life blocks and study sessions the portal made. */
-export async function deleteLifeBlock(eventId: string, wholeSeries: boolean): Promise<void> {
-  const event = await assertPortalEvent(eventId);
+/** Deletes one occurrence, or the whole series. Only life blocks, study sessions and work blocks the portal made. */
+export async function deleteLifeBlock(eventId: string, wholeSeries: boolean, only?: "work"): Promise<void> {
+  const event = await assertPortalEvent(eventId, only);
   const target = wholeSeries && event.recurringEventId ? event.recurringEventId : eventId;
   await api(`${cal()}/events/${encodeURIComponent(target)}`, { method: "DELETE" });
 }
 
-async function assertPortalEvent(eventId: string): Promise<GoogleEvent> {
+/** A portal-made event that may be changed; with only "work", a work block and nothing else. */
+async function assertPortalEvent(eventId: string, only?: "work"): Promise<GoogleEvent> {
   if (!/^[a-zA-Z0-9_]{5,1024}$/.test(eventId)) throw new GoogleError("That is not a calendar event id.", 400);
   const event = await api<GoogleEvent>(`${cal()}/events/${encodeURIComponent(eventId)}`);
-  if (!isEditable(readTag(event.extendedProperties?.private))) {
+  const tag = readTag(event.extendedProperties?.private);
+  if (!isEditable(tag)) {
     throw new GoogleError("Only blocks made in the portal can be changed here. Edit this one in Google Calendar.", 403);
   }
+  if (only === "work" && tag?.type !== "work") throw new GoogleError("That is not a work block.", 400);
   return event;
 }
 
