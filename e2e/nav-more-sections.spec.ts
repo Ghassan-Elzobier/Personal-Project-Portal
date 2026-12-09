@@ -8,6 +8,7 @@ import { FIXED_NOW } from "./env";
 const WORK_MENU = [
   "Tasks",
   "Schedule",
+  "Compass",
   "Log a session",
   "Sunday update",
   "Timeline",

@@ -20,7 +20,9 @@ export async function GET(request: Request) {
   }
   try {
     const result = await sendReflection(secret);
-    return NextResponse.json(result, { status: result.sent || result.code !== "NOT_REGISTERED" ? 200 : 503 });
+    return NextResponse.json(result, {
+      status: result.sent || (result.code !== "NOT_REGISTERED" && result.code !== "TOO_MANY") ? 200 : 503,
+    });
   } catch (e) {
     await reportCaught(e, { route: "/api/compass/reflect", context: "compass reflection" });
     return NextResponse.json({ sent: false, code: "FAILED" }, { status: 500 });

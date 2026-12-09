@@ -17,7 +17,7 @@ const EVENT = "portal:space";
 const LAST = "portal.lastPage.";
 const HOME: Record<SpaceKey, string> = { work: "/", life: "/life" };
 // Pages that belong to both spaces keep whichever space you were last in.
-const SHARED = ["/", "/schedule"];
+const SHARED = ["/", "/schedule", "/compass", "/compass/memory"];
 
 /** The space a page belongs to, or null for the shared ones. */
 function spaceOf(pathname: string): SpaceKey | null {

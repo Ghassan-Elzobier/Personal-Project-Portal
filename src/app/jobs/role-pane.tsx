@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { CopyButton } from "@/components/copy-button";
 import { toast } from "@/components/toaster";
 import { Chip, ToggleChip } from "@/components/ui";
 import { shortDate } from "@/lib/dates/week";
 import { BANDS, type RequirementView, type SkillStatus } from "@/lib/jobs/match";
 import type { RoleView } from "@/lib/jobs/load";
 import { askedForReferral, closesLabel, isLive, postedLabel, suggestedStep } from "@/lib/jobs/next-step";
+import { joinNames, leadText, leadWith } from "@/lib/jobs/show";
 import { LEVELS } from "@/lib/jobs/skills";
 import { editRoleDetails, readRoleAdvert, setContact, setTracking } from "./actions";
 
@@ -99,6 +101,41 @@ function Requirements({ title, note, items }: { title: string; note?: string; it
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** The few pieces of your work that cover most of what the role requires, best first, to copy into a letter. */
+function LeadWith({ fit }: { fit: RoleView["fit"] }) {
+  const leads = leadWith(fit);
+  if (!leads.length) return null;
+  const levelName = (level: number) => LEVELS[level].name;
+  return (
+    <section aria-label="Lead with" className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold">Lead with</h3>
+        <CopyButton value={leadText(leads, levelName)} className="btn-ghost min-h-9 px-3 py-1 text-sm" />
+      </div>
+      <ol className="space-y-1.5 text-sm">
+        {leads.map((lead) => (
+          <li key={`${lead.label}|${lead.href ?? ""}`} className="min-w-0">
+            {lead.href ? (
+              <a
+                href={lead.href}
+                target={lead.href.startsWith("/") ? undefined : "_blank"}
+                rel="noreferrer"
+                className="font-medium link"
+              >
+                {lead.label}
+              </a>
+            ) : (
+              <span className="font-medium">{lead.label}</span>
+            )}{" "}
+            <span className="text-muted">({levelName(lead.level)})</span>
+            <span className="text-body">: {joinNames([...lead.must, ...lead.soft])}</span>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
@@ -323,6 +360,8 @@ export function RolePane({
           )}
           {flags.length > 0 && <p className="mt-1 text-xs text-muted">{flags.join(". ")}.</p>}
         </section>
+
+        <LeadWith fit={role.fit} />
 
         <section className="space-y-3">
           <fieldset>

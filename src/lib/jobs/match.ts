@@ -71,7 +71,7 @@ function standingOf(
 }
 
 /** Practised or better counts as evidence. Reading a chapter does not, on its own. */
-const EVIDENCED_FROM = 2;
+export const EVIDENCED_FROM = 2;
 
 export function buildStandings(
   units: ReadonlyMap<string, UnitFact>,

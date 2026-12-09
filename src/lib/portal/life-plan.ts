@@ -3,6 +3,7 @@
 
 import { arrange, lifeAgenda, type AgendaItem, type Busy } from "../life/agenda.ts";
 import type { LifeState } from "../life/state.ts";
+import { isUnanswered } from "../calendar/study-events.ts";
 import type { Block } from "./schedule.ts";
 
 /** Life block kinds that stand for a plan item of the same kind. */
@@ -12,6 +13,11 @@ const firstWord = (t: string) =>
     .trim()
     .split(/[\s:,]+/)[0]
     ?.toLowerCase() ?? "";
+
+/** Whether a block keeps other plans off its time. An invite not said yes or maybe to shows, but does not. */
+export function holdsTime(b: Block): boolean {
+  return !b.invite || !isUnanswered(b.invite);
+}
 
 /**
  * The Life plan's items for these days, arranged around the rest of the week.
@@ -37,8 +43,10 @@ export function lifeBlocks(
         (FAMILY[b.kind!] === i.colour || firstWord(b.title) === firstWord(i.title)),
     );
   const wanted = lifeAgenda(s, shown).filter((i) => !standIn(i));
-  // Everything that is not part of the plan holds its time. Invites still unanswered are already left out.
-  const busy: Busy[] = others.map((b) => ({ date: b.date, start: b.start, end: b.end, title: b.title }));
+  // Everything that is not part of the plan holds its time, except invites not said yes or maybe to.
+  const busy: Busy[] = others
+    .filter(holdsTime)
+    .map((b) => ({ date: b.date, start: b.start, end: b.end, title: b.title }));
   const items = arrange(wanted, busy, 15, now);
   const blocks = items.map((i): Block => ({
     id: `plan-${i.key}`,
