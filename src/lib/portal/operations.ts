@@ -18,6 +18,7 @@ import * as native from "../tasks/native";
 import {
   createLifeBlock,
   createStudySession,
+  createWorkBlock,
   deleteLifeBlock,
   deleteTaskSlot,
   googleConfigured,
@@ -41,6 +42,7 @@ import { askClaude, claudeReady } from "../ai/claude";
 import { AiError, type AiCode } from "../ai/messages";
 import { DRAFT_PREFIX, draftsAsk, DRAFTS_PER_ASK, readDrafts } from "../study/draft-answers";
 import { loadStudy } from "../study/load";
+import { ownWork, PAGE as WORK_PAGE } from "../work/operations";
 
 // Every change the portal makes, in one place. The buttons (server actions)
 // and the Claude connector both call these after their own owner check, so
@@ -141,6 +143,36 @@ export async function addStudySession(input: {
 }
 
 /**
+ * Blocks time on one of the owner's work Asana tasks: a Google Calendar event
+ * linked back to the task, which then shows on the Schedule and Today. Nothing
+ * changes in Asana, so colleagues never see it. Moved and removed like a life
+ * block (moveLifeBlockTo, removeLifeBlock).
+ */
+export async function scheduleWorkTask(input: {
+  gid: string;
+  date: string;
+  start: number;
+  duration: number;
+}): Promise<OpResult & { task?: string; eventId?: string }> {
+  const block = parseBlock(input);
+  if (!block.ok) return { error: block.error };
+  try {
+    if (!(await googleReady()))
+      return { error: "Connect Google Calendar on the Schedule page first. Work blocks are kept there." };
+    const work = await ownWork(input.gid);
+    if (work.error !== undefined) return { error: work.error };
+    const item = work.value;
+    if (item.completed) return { error: "That work is done." };
+    const event = await createWorkBlock({ gid: item.gid, name: item.name, url: item.url }, block.value);
+    revalidateSchedule();
+    revalidatePath(WORK_PAGE);
+    return { task: item.name, eventId: event.id };
+  } catch (err) {
+    return fail(err, "Could not block the time.");
+  }
+}
+
+/**
  * Writes every open task's time slot to Google Calendar, for slots made before
  * mirroring existed. One at a time, skipping slots already there, and inside a
  * time budget: when the budget runs out it reports what is left, and pressing
@@ -232,11 +264,13 @@ export async function moveLifeBlockTo(input: {
   date: string;
   start: number;
   duration: number;
+  /** "work": only a work block may be moved, as Claude's move_work_block asks. */
+  only?: "work";
 }): Promise<OpResult> {
   const block = parseBlock(input);
   if (!block.ok) return { error: block.error };
   try {
-    await moveLifeBlock(input.id, block.value.date, block.value.start, block.value.duration);
+    await moveLifeBlock(input.id, block.value.date, block.value.start, block.value.duration, input.only);
     revalidateSchedule();
     return {};
   } catch (err) {
@@ -244,9 +278,14 @@ export async function moveLifeBlockTo(input: {
   }
 }
 
-export async function removeLifeBlock(input: { id: string; wholeSeries: boolean }): Promise<OpResult> {
+export async function removeLifeBlock(input: {
+  id: string;
+  wholeSeries: boolean;
+  /** "work": only a work block may be deleted, as Claude's remove_work_block asks. */
+  only?: "work";
+}): Promise<OpResult> {
   try {
-    await deleteLifeBlock(input.id, input.wholeSeries);
+    await deleteLifeBlock(input.id, input.wholeSeries, input.only);
     revalidateSchedule();
     return {};
   } catch (err) {

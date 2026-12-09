@@ -37,6 +37,12 @@ milestones in your job's Asana. They are read live on every visit and changed in
 Asana; the portal stores none of it. This is separate from section 1 and uses its
 own token, so the two never mix.
 
+To plan when you work on a task, **Block time** on its card (or Claude's
+`schedule_work_task`) adds a block to your Google Calendar, linked back to the task,
+so it shows on the Schedule beside study and life. Move or delete it there, or with
+`move_work_block` and `remove_work_block`. Nothing changes in Asana, so colleagues
+never see the plan. It needs Google Calendar connected (section 3).
+
 1. Sign in to the Asana account that holds your work tasks.
 2. Create a personal access token (profile picture, My settings, Apps, Manage
    developer apps, Create new token) and name it after the portal, so you can

@@ -92,6 +92,8 @@ export default async function WorkAsanaPage({
                 <p>
                   Everything assigned to you is also in <span className="text-body">{gathered.project}</span>
                   {gathered.left > 0 ? `, with ${gathered.left} more to add on the next sync.` : "."}
+                  {gathered.refused > 0 &&
+                    ` Asana would not let the portal add ${gathered.refused === 1 ? "1 task" : `${gathered.refused} tasks`}; ${gathered.refused === 1 ? "it shows" : "they show"} here all the same.`}
                 </p>
               )}
               {gathered.portfolio && !gathered.portfolioError && (

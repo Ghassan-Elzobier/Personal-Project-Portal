@@ -212,3 +212,14 @@ export async function updateWork(gid: unknown, input: UpdateInput): Promise<Resu
 export async function gatherNow(): Promise<Result<Gathered | null>> {
   return change(async () => tracker.gather(await tracker.listMine()));
 }
+
+/** One of the owner's own tasks or milestones, read live: for blocking time on it in the calendar. */
+export async function ownWork(gid: unknown): Promise<Result<WorkItem>> {
+  if (!workAsanaConfigured()) return { error: NOT_SET_UP };
+  if (!isGid(gid)) return { error: NOT_FOUND };
+  try {
+    return { value: await tracker.get(gid) };
+  } catch (e) {
+    return { error: message(e, "Your work Asana could not be read. Try again in a minute.") };
+  }
+}

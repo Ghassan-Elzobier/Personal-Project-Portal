@@ -1,5 +1,7 @@
 import "server-only";
 import { err, ok, type Json, type Tool } from "../mcp/tool";
+import { clock, parseClock } from "../dates/week";
+import * as portal from "../portal/operations";
 import * as ops from "./operations";
 import { groupByPlace, groupWork, NAME_MAX, NOTES_MAX, type WorkItem } from "./work";
 
@@ -9,9 +11,21 @@ import { groupByPlace, groupWork, NAME_MAX, NOTES_MAX, type WorkItem } from "./w
 // of it becomes a study task, so mentors never see it.
 
 export const WORK_INSTRUCTIONS =
-  "The owner's job has its own Asana, separate from study: list_work_tasks reads their open tasks and milestones there, live, by due day and by project and section, plus colleagues' milestones in the allowed projects (read only, for planning around); add_work_task and update_work_task change the owner's own work in Asana, including start days for the timeline and sections. When the owner has set a private project, every open task and milestone assigned to them is also added to it (never copied, never removed), and new work goes into it too. When the owner has set a portfolio, every project they have open work in is added to it, and its projects count as allowed. Only work assigned to the owner is ever changed. Job work never goes on study tasks (create_task), which mentors see.";
+  "The owner's job has its own Asana, separate from study: list_work_tasks reads their open tasks and milestones there, live, by due day and by project and section, plus colleagues' milestones in the allowed projects (read only, for planning around); add_work_task and update_work_task change the owner's own work in Asana, including start days for the timeline and sections. When the owner has set a private project, every open task and milestone assigned to them is also added to it (never copied, never removed), and new work goes into it too. When the owner has set a portfolio, every project they have open work in is added to it, and its projects count as allowed. Only work assigned to the owner is ever changed. Job work never goes on study tasks (create_task), which mentors see. To plan when the owner works on a job task, read get_week first, then schedule_work_task blocks the time in their Google Calendar, linked to the Asana task (type work in get_week); move_work_block and remove_work_block change it. A task can have several blocks, and nothing changes in Asana, so colleagues never see the plan.";
 
 const DAY = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" };
+const START = {
+  type: "string",
+  pattern: "^\\d{1,2}:\\d{2}$",
+  description: "Start time, 24-hour HH:MM, in the portal's time zone.",
+};
+const MINUTES = { type: "integer", minimum: 15, maximum: 720, description: "Length in minutes, a multiple of 5." };
+const BLOCK = {
+  type: "string",
+  pattern: "^[a-zA-Z0-9_]{5,1024}$",
+  description: "event_id of a work block, from get_week.",
+};
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 const forClaude = (i: WorkItem) => ({
   gid: i.gid,
@@ -158,6 +172,86 @@ export const WORK_TOOLS: Tool[] = [
         }),
         base,
       );
+    },
+  },
+  {
+    name: "schedule_work_task",
+    title: "Block time for a work task",
+    description:
+      "Blocks time on one of the owner's job Asana tasks in their Google Calendar, linked back to the task, so it shows on the Schedule and in get_week as type work. Read get_week first and avoid clashes. A task can have several blocks, one per call; the task's dates in Asana don't change, and colleagues don't see the blocks. Needs Google Calendar connected.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        gid: { type: "string", pattern: "^\\d+$", description: "The task's gid, from list_work_tasks." },
+        date: { ...DAY, description: "Day of the block, YYYY-MM-DD, in the portal's time zone." },
+        start: START,
+        minutes: MINUTES,
+      },
+      required: ["gid", "date", "start", "minutes"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    async run(args: Json, { base }) {
+      const start = parseClock(text(args.start));
+      if (start === null) return err("start must be HH:MM.");
+      const minutes = Number(args.minutes);
+      const r = await portal.scheduleWorkTask({ gid: text(args.gid), date: text(args.date), start, duration: minutes });
+      if (r.error !== undefined) return err(r.error);
+      return ok({
+        scheduled: r.task,
+        event_id: r.eventId,
+        date: text(args.date),
+        start: clock(start),
+        end: clock(start + minutes),
+        page: `${base}/schedule?week=${text(args.date)}`,
+      });
+    },
+  },
+  {
+    name: "move_work_block",
+    title: "Move a work block",
+    description:
+      "Moves or resizes one block of time on a job task, made by schedule_work_task. Only work blocks; other blocks have their own tools.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        event_id: BLOCK,
+        date: { ...DAY, description: "The new day, YYYY-MM-DD." },
+        start: START,
+        minutes: MINUTES,
+      },
+      required: ["event_id", "date", "start", "minutes"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    async run(args: Json) {
+      const start = parseClock(text(args.start));
+      if (start === null) return err("start must be HH:MM.");
+      const r = await portal.moveLifeBlockTo({
+        id: text(args.event_id),
+        date: text(args.date),
+        start,
+        duration: Number(args.minutes),
+        only: "work",
+      });
+      return r.error ? err(r.error) : ok({ moved: true, date: text(args.date), start: clock(start) });
+    },
+  },
+  {
+    name: "remove_work_block",
+    title: "Remove a work block",
+    description:
+      "Deletes one block of time on a job task from the owner's Google Calendar. The task stays as it is in Asana.",
+    inputSchema: {
+      type: "object",
+      properties: { event_id: BLOCK },
+      required: ["event_id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    async run(args: Json) {
+      const r = await portal.removeLifeBlock({ id: text(args.event_id), wholeSeries: false, only: "work" });
+      return r.error ? err(r.error) : ok({ deleted: true });
     },
   },
 ];
