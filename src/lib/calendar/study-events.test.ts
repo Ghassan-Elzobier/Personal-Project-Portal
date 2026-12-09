@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isEditable, isUnanswered, readTag, selfResponse, studyTag, workTag } from "./study-events.ts";
+import { isEditable, isUnanswered, readTag, selfResponse, studyTag } from "./study-events.ts";
 
 test("readTag tells life blocks, study slots and sessions apart", () => {
   assert.deepEqual(readTag({ portalKind: "gym" }), { type: "life", kind: "gym" });
@@ -41,6 +41,9 @@ test("unanswered and declined invites are hidden, accepted and maybe are kept", 
   assert.equal(isUnanswered("tentative"), false);
   assert.equal(isUnanswered(null), false);
 });
+
+// Work blocks, appended so the tests above stay as they were.
+import { workTag } from "./study-events.ts";
 
 test("a work block keeps its task and only an Asana link", () => {
   const url = "https://app.asana.com/1/111/project/222/task/333";
