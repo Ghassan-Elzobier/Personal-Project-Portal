@@ -14,6 +14,7 @@
 import { FORMS, type FoodRules, type Finding, judge, labelChecks, type Tag } from "./allergens.ts";
 import { ingredient, INGREDIENTS, macrosOf, type Macros } from "./ingredients.ts";
 import type { Recipe } from "./recipes.ts";
+import { addDays, shortDate } from "../dates/week.ts";
 
 export const ZERO: Macros = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
 
@@ -200,6 +201,9 @@ export type Adjustment = {
  * the target by the energy the rate gap implies, never more than 150 kcal a week.
  * If you ate well under plan, it says so instead of raising a target you are not
  * eating.
+ *
+ * Once a nudge is taken (`adjustedOn`), it waits two weeks again and judges only
+ * the weigh-ins since, as the ones before were eaten at the old target.
  */
 export function adjust(
   weights: Weight[],
@@ -208,9 +212,19 @@ export function adjust(
   goal: Goal,
   eatenShare: number | null,
   startedOn: string | null,
+  adjustedOn: string | null = null,
 ): Adjustment {
   const wanted = (goal.ratePct / 100) * kg;
-  const rate = weeklyRate(weights, today, 21);
+  const since = adjustedOn ? (t(today) - t(adjustedOn)) / DAY : null;
+  const rate = weeklyRate(weights, today, since === null ? 21 : Math.max(0, Math.min(21, since)));
+  if (adjustedOn && since !== null && since < 14) {
+    return {
+      change: 0,
+      rate,
+      wanted,
+      why: `Target changed on ${shortDate(adjustedOn)}. The next check is on ${shortDate(addDays(adjustedOn, 14))}, once two weeks of weigh-ins show how it lands.`,
+    };
+  }
   const days = startedOn ? (t(today) - t(startedOn)) / DAY : 0;
   if (days < 14 || rate === null) {
     return { change: 0, rate, wanted, why: "Learning: the target starts adjusting after two weeks of weigh-ins." };

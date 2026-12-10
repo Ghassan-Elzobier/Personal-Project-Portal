@@ -162,14 +162,17 @@ export function setLighterWeek(day: string | null): Promise<Result> {
   });
 }
 
-/** Takes the weekly suggestion: the new target is today's plus the change. */
+/**
+ * Takes the weekly suggestion: the new target is today's plus the change, and the
+ * day is kept so the next suggestion waits for weigh-ins eaten at the new target.
+ */
 export function applyAdjustment(): Promise<Result<{ kcal: number }>> {
   return run(async () => {
     const s = await state();
     const change = s.adjustment?.change ?? 0;
     if (!change) fail("There is no change to apply this week.");
     const kcal = s.kcal + change;
-    await store.saveProfile({ ...s.profile, goal: { ...s.profile.goal, kcalOverride: kcal } });
+    await store.saveProfile({ ...s.profile, goal: { ...s.profile.goal, kcalOverride: kcal, adjustedOn: s.today } });
     return { kcal };
   });
 }
