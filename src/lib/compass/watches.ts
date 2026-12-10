@@ -8,25 +8,9 @@ import { addDays, shortDate } from "../dates/week.ts";
 import { proteinShortfall } from "../life/nutrition.ts";
 import { dedupeKey } from "./collect.ts";
 import type { CandidateCard, KnownCard, Snapshot } from "./types.ts";
+import { WATCHES, type Watch, type WatchDef, type WatchKind } from "./watch-list.ts";
 
-export type WatchKind = "protein-low" | "no-gym" | "recall-ready";
-export type Watch = { kind: WatchKind; threshold: number };
-
-type WatchDef = {
-  kind: WatchKind;
-  /** How the page names it, with the number in braces. */
-  label: string;
-  /** The numbers the owner picks from. */
-  choices: readonly number[];
-  standard: number;
-};
-
-/** The short list the owner picks from, in the page's order. */
-export const WATCHES: readonly WatchDef[] = [
-  { kind: "protein-low", label: "Protein under target {n} days running", choices: [2, 3, 4, 5, 7], standard: 3 },
-  { kind: "no-gym", label: "No gym session for {n} days", choices: [3, 4, 5, 7, 10, 14], standard: 5 },
-  { kind: "recall-ready", label: "{n} or more recall cards ready", choices: [10, 20, 30, 50, 100], standard: 20 },
-];
+export type { Watch, WatchKind } from "./watch-list.ts";
 
 export function watchDef(kind: string): WatchDef | undefined {
   return WATCHES.find((w) => w.kind === kind);
