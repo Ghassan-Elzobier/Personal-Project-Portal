@@ -15,7 +15,12 @@ export type ShopTrip = { weekday: number; start: number };
 
 export type LifeProfile = {
   body: { sex: "male" | "female" | null; birthYear: number | null; heightCm: number | null };
-  goal: Goal & { kcalOverride: number | null; startedOn: string | null };
+  goal: Goal & {
+    kcalOverride: number | null;
+    startedOn: string | null;
+    /** The day the weekly nudge was last taken: the next waits two weeks from it. */
+    adjustedOn: string | null;
+  };
   /** Activity factor on resting energy: 1.4 desk job, 1.55 desk plus training, 1.7 on your feet. */
   activity: number;
   /** Maintenance learned from your weight, replacing the estimate once there is enough data. */
@@ -67,7 +72,7 @@ export type LifeProfile = {
 
 export const DEFAULT_PROFILE: LifeProfile = {
   body: { sex: null, birthYear: null, heightCm: null },
-  goal: { ...BULK, kcalOverride: null, startedOn: null },
+  goal: { ...BULK, kcalOverride: null, startedOn: null, adjustedOn: null },
   activity: 1.55,
   learnedMaintenance: null,
   food: NO_RULES,
@@ -188,6 +193,8 @@ export function parseProfile(raw: unknown): LifeProfile {
       kcalOverride: num(goal.kcalOverride, 1200, 6000, null),
       startedOn:
         typeof goal.startedOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(goal.startedOn) ? goal.startedOn : null,
+      adjustedOn:
+        typeof goal.adjustedOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(goal.adjustedOn) ? goal.adjustedOn : null,
     },
     activity: num(r.activity, 1.2, 2.2, d.activity),
     learnedMaintenance: num(r.learnedMaintenance, 1200, 6000, null),
