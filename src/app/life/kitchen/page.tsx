@@ -26,6 +26,7 @@ import { cupboardRows } from "@/lib/life/kitchen-read";
 import { cookedIds, deliveryList, freezeToday, tripLists, weekView, type WeekView } from "@/lib/life/state";
 import type { AgendaItem } from "@/lib/life/agenda";
 import { attempt } from "@/lib/portal/data";
+import { withFoodBudget } from "@/lib/portal/money";
 import { loadScheduleWeek, resolveWeek } from "@/lib/portal/schedule";
 import Link from "next/link";
 import { eligible, sessionDates } from "@/lib/life/suggest";
@@ -55,7 +56,8 @@ export default async function KitchenPage({
       </div>
     );
   }
-  const s = loaded.state;
+  // The shop's budget: Life's own, or Money's groceries a week when that's blank.
+  const s = withFoodBudget(loaded.state, money?.data ?? null);
   const which = week === "next" ? "next" : "this";
   const v = weekView(s, which);
   const soon = soonToUse(s.stock, s.today);
