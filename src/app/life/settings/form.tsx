@@ -59,10 +59,13 @@ export function SettingsForm({
   profile,
   recipes,
   allRecipes,
+  moneyFood = null,
 }: {
   profile: LifeProfile;
   recipes: { key: string; name: string }[];
   allRecipes: { key: string; name: string }[];
+  /** What Money plans for groceries a week (its monthly budget spread over the year), shown under the budget. */
+  moneyFood?: string | null;
 }) {
   const [p, setP] = useState<LifeProfile>(profile);
   const { pending, run } = useAction();
@@ -580,6 +583,13 @@ export function SettingsForm({
             </select>
           </Field>
         </div>
+        {moneyFood && (
+          <p className="text-xs text-faint">
+            {p.shopping.budgetPence === null
+              ? `Blank uses Money's groceries: ${moneyFood} a week.`
+              : `Money plans ${moneyFood} a week for groceries.`}
+          </p>
+        )}
       </Section>
 
       <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 md:bottom-4">

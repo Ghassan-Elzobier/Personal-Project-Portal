@@ -1,6 +1,6 @@
 // Money joined to the rest of the portal. Domains never import each other, so this is
 // where Money meets the meal plan, the gym and the job hunt: the shops due before Monday
-// set against this week's amount, what the gym costs a visit, and what a role's salary would do to the plan. Pure; the
+// set against this week's amount, the shop's food budget, what the gym costs a visit, and what a role's salary would do to the plan. Pure; the
 // pages pass in what they have loaded.
 
 import { addDays } from "../dates/week.ts";
@@ -40,6 +40,38 @@ function shopDueBy(s: LifeState, v: WeekView, by: string): number {
   if (v.start > by || plan.shop?.deliveredOn) return 0;
   if (plan.shop?.orderedOn && plan.shop.orderedPence != null) return plan.shop.orderedPence;
   return listTotal(buildList(remainingNeeds(s, v), kitchenFor(s, v), s.products, s.profile.food, s.today)).pence;
+}
+
+/**
+ * What Money plans for food a week: the monthly budgets of its groceries categories,
+ * spread over the year's weeks to the £1, the way the weekly amount is worked out.
+ * Null when Money can't be read or has no groceries budget.
+ */
+export function moneyFoodWeek(data: BudgetData | null): number | null {
+  const monthly = (data?.categories ?? [])
+    .filter((c) => c.kind === "groceries")
+    .reduce((t, c) => t + (c.budgetPence ?? 0), 0);
+  return monthly > 0 ? Math.round((monthly * 12) / 52 / 100) * 100 : null;
+}
+
+/**
+ * The shop's weekly food budget: the one typed in Life settings when there is one, or
+ * else Money's groceries budget a week. Null when neither is set.
+ */
+export function foodBudget(
+  lifePence: number | null,
+  data: BudgetData | null,
+): { pence: number; from: "life" | "money" } | null {
+  if (lifePence !== null) return { pence: lifePence, from: "life" };
+  const week = moneyFoodWeek(data);
+  return week === null ? null : { pence: week, from: "money" };
+}
+
+/** Life's state with the shop's budget set from `foodBudget`, for the pages that show it. */
+export function withFoodBudget(s: LifeState, data: BudgetData | null): LifeState {
+  const pence = foodBudget(s.profile.shopping.budgetPence, data)?.pence ?? null;
+  if (pence === s.profile.shopping.budgetPence) return s;
+  return { ...s, profile: { ...s.profile, shopping: { ...s.profile.shopping, budgetPence: pence } } };
 }
 
 /** What the gym's bills cost a month, and a visit this month so far. Null without a gym bill. */

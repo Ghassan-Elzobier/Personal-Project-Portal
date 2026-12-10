@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { BudgetData } from "../money/budget.ts";
 import type { Bill } from "../money/recurring.ts";
 import { gymCost, roleMoney } from "./money.ts";
+import { foodBudget, moneyFoodWeek } from "./money.ts";
 
 // Made-up money and a made-up gym.
 const gymBill: Bill = {
@@ -88,4 +89,34 @@ test("a role's salary: take-home, the change from today's pay, and when the firs
   assert.equal(lines[1], "£1,765.71 a month more than your pay now.");
   assert.match(lines[2], /^Emergency fund: there by \w{3} \d{4} instead of \w{3} \d{4}\.$/);
   assert.deepEqual(roleMoney(null, plan, "2026-11-18"), []);
+});
+
+const groceries = (budgetPence: number | null, kind: "groceries" | "discretionary" = "groceries") => ({
+  key: `${kind}-${budgetPence}`,
+  name: "Example",
+  kind,
+  budgetPence,
+  paidMonth: 0,
+  spentWeek: 0,
+  spentLastWeek: 0,
+});
+
+test("the shop's food budget: Life's own number wins when it's set", () => {
+  assert.deepEqual(foodBudget(7_500, data({ categories: [groceries(26_000)] })), { pence: 7_500, from: "life" });
+  assert.deepEqual(foodBudget(7_500, null), { pence: 7_500, from: "life" });
+});
+
+test("the shop's food budget: with Life blank, £260 a month of groceries is £60 a week from Money", () => {
+  assert.deepEqual(foodBudget(null, data({ categories: [groceries(26_000)] })), { pence: 6_000, from: "money" });
+  // Only groceries count, and two groceries categories add up; rounded to the pound.
+  assert.equal(
+    moneyFoodWeek(data({ categories: [groceries(20_000), groceries(6_000), groceries(50_000, "discretionary")] })),
+    6_000,
+  );
+  assert.equal(moneyFoodWeek(data({ categories: [groceries(25_000)] })), 5_800);
+});
+
+test("the shop's food budget: none with neither set, or when Money can't be read", () => {
+  assert.equal(foodBudget(null, data()), null);
+  assert.equal(foodBudget(null, null), null);
 });
