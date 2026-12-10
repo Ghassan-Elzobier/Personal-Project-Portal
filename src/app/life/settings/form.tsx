@@ -47,6 +47,7 @@ const OTHERS: Tag[] = [
   "coconut",
   "lupin",
   "legume-gum",
+  "pine-nut",
 ];
 
 const time = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
