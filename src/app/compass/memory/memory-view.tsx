@@ -3,8 +3,8 @@
 import { useState, useTransition } from "react";
 import { toast } from "@/components/toaster";
 import { ToggleChip } from "@/components/ui";
-import { FACT_MAX, type Remembered } from "@/lib/compass/memory";
-import { WATCHES, type Watch } from "@/lib/compass/watches";
+import { FACT_MAX, type Remembered } from "@/lib/compass/fact";
+import { WATCHES, type Watch } from "@/lib/compass/watch-list";
 import { shortDate } from "@/lib/dates/week";
 import { deleteFact, editFact, removeWatch, setWatch } from "./actions";
 
