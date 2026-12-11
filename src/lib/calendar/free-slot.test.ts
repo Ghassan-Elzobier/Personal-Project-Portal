@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MORNING, nextFreeSlot, overlaps, type Taken } from "./free-slot.ts";
 import { LATEST_START, placeShort } from "./free-slot.ts";
+import { BREAK } from "./free-slot.ts";
 
 // Made-up days. Minutes after midnight: 9 * 60 is 09:00.
 const TODAY = "2026-11-16";
@@ -106,4 +107,42 @@ test("at most three times are offered, however short the week is", () => {
 
 test("nothing is offered when the week is not short", () => {
   assert.deepEqual(placeShort({ taken: [], days: WEEK, today: MON, now: at(9, 30), short: 0 }), []);
+});
+
+test("with a break, a suggested hour keeps 15 minutes clear of what is before and after it", () => {
+  // Tuesday's morning is taken; Thursday's morning has room, its block at 10:30 is clear of 09:00 to 10:00.
+  const taken = [MON, WED, FRI, SAT, SUN]
+    .map(wholeDay)
+    .concat(block(TUE, at(9), at(12)), block(THU, at(10, 30), at(11)));
+  const offers = placeShort({ taken, days: WEEK, today: MON, now: at(9, 30), short: 120, gap: BREAK });
+  assert.equal(BREAK, 15);
+  assert.deepEqual(offers, [
+    { date: TUE, start: at(12, 15), duration: 60 },
+    { date: THU, start: MORNING, duration: 60 },
+  ]);
+  for (const o of offers)
+    for (const t of taken.filter((t) => t.date === o.date))
+      assert.ok(
+        !overlaps(o.start, o.start + o.duration, t.start - BREAK, t.end + BREAK),
+        `the offer at ${o.start} is 15 minutes clear of ${t.start} to ${t.end}`,
+      );
+});
+
+test("with a break, a block between two plans needs the break on both sides", () => {
+  // From 11:00 to 12:15 an hour fits flush, but not with 15 minutes either side: 13:15 is the first.
+  const taken = [block(TUE, 0, at(11)), block(TUE, at(12, 15), at(13))];
+  assert.deepEqual(placeShort({ taken, days: [TUE], today: TUE, now: 0, short: 60 }), [
+    { date: TUE, start: at(11), duration: 60 },
+  ]);
+  assert.deepEqual(placeShort({ taken, days: [TUE], today: TUE, now: 0, short: 60, gap: BREAK }), [
+    { date: TUE, start: at(13, 15), duration: 60 },
+  ]);
+});
+
+test("with a break and nothing taken, today still starts from now and later days from the morning", () => {
+  const offers = placeShort({ taken: [], days: WEEK, today: WED, now: at(18, 10), short: 120, gap: BREAK });
+  assert.deepEqual(offers, [
+    { date: WED, start: at(18, 15), duration: 60 },
+    { date: THU, start: MORNING, duration: 60 },
+  ]);
 });
