@@ -7,12 +7,11 @@ import { asLeftover } from "../life/leftovers";
 import { loadLife } from "../life/load";
 import { recipe, RECIPES } from "../life/recipes";
 import type { MealLog } from "../life/state";
-import { mondayOf, monthStart, parseBudget, budgetView } from "../money/budget";
-import { FORECAST_DAYS, forecast } from "../money/forecast";
-import { paydayMoves } from "../money/moves";
-import { withOngoing } from "../money/ongoing";
+import { monthStart } from "../money/budget";
+import { readPlan } from "../money/load";
+import { planNumbers } from "../money/plan";
 import { parseMoney } from "../money/state";
-import { readBudget, readMoney } from "../money/store";
+import { readMoney } from "../money/store";
 import { reviewsDueBy } from "../portal/attention";
 import { attempt, bucketForToday, openTasks, thisWeek, today } from "../portal/data";
 import { applications } from "../portal/jobs-claude";
@@ -27,17 +26,8 @@ import type { LabResult, Snapshot } from "./types";
 /** Money as Today reads it, with the forecast and alerts its prompts use; null when Money can't be read. */
 async function money(date: string): Promise<Snapshot["money"]> {
   try {
-    const [budget, raw] = await Promise.all([
-      readBudget(monthStart(date), mondayOf(date)),
-      readMoney(monthStart(date)),
-    ]);
-    const data = withOngoing(parseBudget(budget), date);
-    return {
-      data,
-      view: budgetView(data, date),
-      forecast: forecast(data, date, FORECAST_DAYS, paydayMoves(data, date)),
-      alerts: parseMoney(raw).alerts,
-    };
+    const [{ data }, raw] = await Promise.all([readPlan(date), readMoney(monthStart(date))]);
+    return { data, ...planNumbers(data, date), alerts: parseMoney(raw).alerts };
   } catch {
     return null;
   }
