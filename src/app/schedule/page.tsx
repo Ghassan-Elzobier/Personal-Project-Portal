@@ -18,7 +18,7 @@ import { SyncStudyButton } from "./sync-button";
 import { CalendarButton } from "../life/calendar-button";
 import { WeekPlanner } from "./week-planner";
 import { PlaceShort, type PlanTask } from "./place-short";
-import { placeShort, type Offer } from "@/lib/calendar/free-slot";
+import { BREAK, placeShort, type Offer } from "@/lib/calendar/free-slot";
 import { holdsTime } from "@/lib/portal/life-plan";
 import { now as clockNow } from "@/lib/dates/clock";
 
@@ -83,6 +83,7 @@ export default async function SchedulePage({
         today: now.date,
         now: now.minutes,
         short: Math.round(study.short * 60),
+        gap: BREAK,
       })
     : [];
   // What a time can be planned on: To plan, due soonest first, then (with Google) a session on a task already planned.

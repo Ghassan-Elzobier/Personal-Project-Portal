@@ -20,11 +20,24 @@ const STEP = 15;
 export const MORNING = 9 * 60;
 /** A block never runs past the end of its day. */
 const DAY_END = 24 * 60;
+/**
+ * Minutes kept clear before and after other plans when study is suggested. A plan
+ * packed back to back leaves no room for an overrun, travel or a rest, so the first
+ * thing that runs late pushes the study out: people plan as if nothing will get in
+ * the way (Buehler, Griffin and Ross, 1994), and short breaks between back-to-back
+ * meetings kept stress from building (Microsoft Human Factors Lab, 2021).
+ */
+export const BREAK = 15;
 
-function firstGap(taken: Taken[], date: string, from: number, duration: number): number | null {
+/**
+ * The first quarter hour from `from` where `duration` minutes fit on `date`, keeping
+ * `gap` minutes clear of each taken stretch on both sides. `from` itself is not
+ * padded, so a block can still start right away when nothing is before it.
+ */
+function firstGap(taken: Taken[], date: string, from: number, duration: number, gap = 0): number | null {
   const busy = taken.filter((t) => t.date === date);
   for (let start = Math.ceil(from / STEP) * STEP; start + duration <= DAY_END; start += STEP)
-    if (!busy.some((t) => overlaps(start, start + duration, t.start, t.end))) return start;
+    if (!busy.some((t) => overlaps(start, start + duration, t.start - gap, t.end + gap))) return start;
   return null;
 }
 
@@ -60,6 +73,7 @@ export type Offer = { date: string; start: number; duration: number };
  * are spread over the week rather than massed into one sitting (Cepeda et al., 2006).
  * Each is the first quarter-hour gap on its day that overlaps nothing in `taken`:
  * today from `now`, later days from the morning, and never starting after 22:00.
+ * With a `gap`, each time also keeps that many minutes clear of every taken block.
  * `days` are the week's days in order; days before `today` are skipped.
  */
 export function placeShort(input: {
@@ -70,15 +84,16 @@ export function placeShort(input: {
   short: number;
   block?: number;
   limit?: number;
+  gap?: number;
 }): Offer[] {
-  const { taken, days, today, now, block = 60, limit = 3 } = input;
+  const { taken, days, today, now, block = 60, limit = 3, gap = 0 } = input;
   const offers: Offer[] = [];
   let left = input.short;
   for (const date of days) {
     if (left <= 0 || offers.length >= limit) break;
     if (date < today) continue;
     const duration = Math.min(block, Math.ceil(left / STEP) * STEP);
-    const start = firstGap(taken, date, date === today ? now : MORNING, duration);
+    const start = firstGap(taken, date, date === today ? now : MORNING, duration, gap);
     if (start === null || start > LATEST_START) continue;
     offers.push({ date, start, duration });
     left -= duration;
