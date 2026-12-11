@@ -1,9 +1,9 @@
 import "server-only";
 import { addDays } from "../dates/week";
 import { decide } from "./autopilot";
-import { mondayOf, monthStart, parseBudget } from "./budget";
+import { mondayOf, monthStart } from "./budget";
 import { spotPay } from "./forecast";
-import { billsToStore, startsToStore, withOngoing } from "./ongoing";
+import { billsToStore, budgetData, startsToStore } from "./ongoing";
 import { adoptions, billAlerts, findBills, parseBill, parsePayments } from "./recurring";
 import * as store from "./store";
 
@@ -59,7 +59,7 @@ export async function runEngine(today: string, key?: string): Promise<{ adopted:
   const s = (budget.settings ?? {}) as Row;
   // Regular costs count as bills from their start (ongoing.ts); a real bill found for one is
   // stored on it, and so is a start seen in the payments of one with no start day.
-  const data = withOngoing(parseBudget(budget), today);
+  const data = budgetData(budget, today);
   const { apply, alerts: goalAlerts } = decide(
     data,
     { lastWeekClosed: str(s.last_week_closed), lastPaydayDone: str(s.last_payday_done) },

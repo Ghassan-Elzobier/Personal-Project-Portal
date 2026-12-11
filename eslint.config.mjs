@@ -125,6 +125,7 @@ const COMPASS_MONEY_READS = {
   median: "*",
   moves: "*",
   ongoing: "*",
+  plan: "*",
   prompts: "*",
   recurring: "*",
   state: "*",
