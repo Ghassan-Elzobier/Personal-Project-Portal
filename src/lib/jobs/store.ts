@@ -70,6 +70,8 @@ export type JobRow = {
   notes: string;
   legacy_rating: number | null;
   applied_on: string | null;
+  /** The role's history holds an interview or offer, even if it ended later. */
+  interviewed: boolean;
 };
 
 export const listSources = () => rpc<JobSource[]>("tracker_job_sources");
