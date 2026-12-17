@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { conflictMarker, conflictedFiles, shouldResolveConflict } from "../src/lib/ci/conflicts.ts";
 import { migrationOrderMarker, migrationRenames } from "../src/lib/ci/migration-order.ts";
+import { parseRetest } from "../src/lib/ci/main-health.ts";
 
 const dryRun = process.argv.includes("--dry-run");
 const repo = process.env.GITHUB_REPOSITORY;
@@ -129,6 +130,16 @@ for (const pr of prs) {
       : "It needs a look: merge main into the branch and resolve the files above.");
   if (dryRun) console.log(`[dry run] comment on #${pr.number}:\n${body}`);
   else gh(["pr", "comment", String(pr.number), "--repo", repo, "--body-file", "-"], body);
+}
+// Pull requests that failed only because main did, now that main passes (scripts/main-health.mjs
+// chose them and said so on each): merged with main, they are tested again.
+for (const n of parseRetest(process.env.RETEST ?? "")) {
+  const pr = prs.find((p) => p.number === n);
+  if (!pr || fix.some((f) => f.pr === n)) continue;
+  if (pr.isCrossRepository || !pr.headRefName.startsWith("claude/") || pr.labels.some((l) => l.name === "no-autofix"))
+    continue;
+  console.log(`#${n} ${pr.headRefName}: failed only the way main did -> Claude merges main in`);
+  fix.push({ pr: n, branch: pr.headRefName });
 }
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `fix=${JSON.stringify(fix)}\n`);
 console.log(
