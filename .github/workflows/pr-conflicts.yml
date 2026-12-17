@@ -107,9 +107,10 @@ jobs:
             Pull request #${{ matrix.item.pr }} is out of date with main after another one merged. You are on its branch.
 
             1. `git fetch origin main`, then `git merge origin/main` (a merge, never a rebase: the branch
-               is already pushed and force-pushing is blocked). If it merges cleanly, that merge is the
-               whole change: this pull request failed only because main did, and pushing it runs CI on
-               the fixed main. Skip to step 4.
+               is already pushed and force-pushing is blocked). If it merges cleanly, there is nothing to
+               resolve: skip step 2, but still do step 3's renames when any are listed. A clean merge with
+               no renames is the whole change (a pull request that failed only because main did), and
+               pushing it runs CI on the fixed main.
             2. Resolve every conflict by keeping both sides' intent. In docs/factory/friction.md both
                sides only add lines: keep every line from both. Never drop another pull request's
                change, and never weaken, skip or delete a test to make it merge.
