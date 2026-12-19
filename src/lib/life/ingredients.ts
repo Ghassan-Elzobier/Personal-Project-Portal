@@ -907,6 +907,22 @@ const LIST: Ingredient[] = [
     search: "sundried tomatoes in oil",
   },
   {
+    key: "pesto-jar",
+    compound: "processed",
+    name: "Basil pesto (jar)",
+    aisle: "Tins & jars",
+    // Typical label: Sacla Classic Basil Pesto, made with cashews and pine nuts.
+    per100: m(462, 3.9, 45, 9.3),
+    source: LABEL,
+    unit: "g",
+    pack: { qty: 190, unit: "g", pence: 275 },
+    storage: "cupboard",
+    opened: 14,
+    search: "sacla classic basil pesto 190g",
+    contains: ["milk", "tree-nut", "pine-nut"],
+    watch: ["peanut"],
+  },
+  {
     key: "spinach",
     name: "Baby spinach",
     aisle: "Fruit & veg",

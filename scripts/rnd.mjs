@@ -59,6 +59,8 @@ import { LABEL, focusOf, fromRun, issueBody, issueTitle, updateComment } from ".
 import { RESULT_SCHEMA } from "../src/lib/rnd/result.ts";
 import { filingOrder, planSweep, readAnswer } from "../src/lib/rnd/sweep.ts";
 import { readCompassMetrics } from "./compass-metrics.mjs";
+import { mainBrokenPause } from "../src/lib/ci/main-health.ts";
+import { brokenIssue } from "./main-ci.mjs";
 
 const env = process.env;
 const dryRun = process.argv.includes("--dry-run");
@@ -97,6 +99,15 @@ function focusNamed(id) {
 }
 
 function plan() {
+  // While main fails CI every pull request fails with it, so whatever R&D built would wait.
+  const paused = mainBrokenPause(
+    env.EVENT ?? "",
+    env.EVENT === "schedule" ? (brokenIssue(repo())?.number ?? null) : null,
+  );
+  if (paused) {
+    output("foci", "[]");
+    return say(`No R&D this time: ${paused}.`);
+  }
   const now = new Date();
   const p = planSweep({
     event: env.EVENT ?? "",

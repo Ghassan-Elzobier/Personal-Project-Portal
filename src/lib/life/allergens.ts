@@ -13,6 +13,8 @@ export type Tag =
   | "gluten"
   | "peanut"
   | "tree-nut"
+  // Pine nuts are seeds, not true nuts: some people with a tree-nut allergy eat them, others react to them alone.
+  | "pine-nut"
   | "soy"
   | "lupin"
   | "sesame"
@@ -45,6 +47,7 @@ export const TAG_LABELS: Record<Tag, string> = {
   gluten: "gluten",
   peanut: "peanut",
   "tree-nut": "tree nuts",
+  "pine-nut": "pine nuts",
   soy: "soya",
   lupin: "lupin",
   sesame: "sesame",
