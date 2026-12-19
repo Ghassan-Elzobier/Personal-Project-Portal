@@ -15,8 +15,11 @@
 import type { JsonAsk, JsonSchema } from "../ai/messages.ts";
 import { addDays, dateIn, shortDate, weekdayIndex } from "../dates/week.ts";
 import { INSTRUCTION, numbersIn } from "./compose.ts";
+import { FACT_MAX, type Remembered } from "./fact.ts";
 import { MAX_OUTPUT_TOKENS, type ComposerModel } from "./spend.ts";
 import { harsh, outside } from "./wording.ts";
+
+export { FACT_MAX, type Remembered } from "./fact.ts";
 
 /** What a fact may say the owner does with a kind of card, and the answers that show it. */
 export const PATTERNS = {
@@ -34,7 +37,6 @@ export const MIN_EVIDENCE = 3;
 export const MAX_FACTS = 5;
 /** Days a fact is remembered after the reflection that last found it. */
 export const KEEP_DAYS = 60;
-export const FACT_MAX = 160;
 
 /** What each signal's cards are about, in a few words, for the source line and the model. */
 const SIGNAL_LABELS: Record<string, string> = {
@@ -313,16 +315,6 @@ export function checkMemory(
 export function factRows(facts: readonly MemoryFact[]) {
   return facts.map((f) => ({ evidence_key: f.evidenceKey, fact: f.fact, source: f.source, expires_on: f.expiresOn }));
 }
-
-/** A remembered fact, as the page and a run read it. */
-export type Remembered = {
-  id: number;
-  evidenceKey: string;
-  fact: string;
-  source: string;
-  expiresOn: string;
-  edited: boolean;
-};
 
 /** compass_memory_read's facts, skipping any it cannot read. */
 export function parseRemembered(raw: unknown): Remembered[] {
