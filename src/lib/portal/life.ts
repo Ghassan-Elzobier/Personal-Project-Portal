@@ -84,6 +84,8 @@ function refresh() {
     "/schedule",
   ])
     revalidatePath(p);
+  // A recipe page opened from a cook shows that cook's portions.
+  revalidatePath("/life/recipes/[key]", "page");
 }
 
 /**
@@ -288,7 +290,33 @@ export function swapCook(start: string, cookId: string, recipeKey: string): Prom
     // The planner's reasons and whole-pack portions were for the dish that was there.
     delete c!.round;
     delete c!.why;
+    delete c!.set;
     c!.portions = 0;
+  });
+}
+
+/** The most portions one cook can be set to make. */
+export const MOST_PORTIONS = 12;
+
+/**
+ * Sets how many portions a planned cook not cooked yet makes, or (null) hands it back
+ * to the planner, which sizes it for its meals. Its extra portions feed the meals after
+ * its session, so later cooks make fewer and the shopping list follows (`sizeCooks`).
+ */
+export function setCookPortions(start: string, cookId: string, portions: number | null): Promise<Result> {
+  return editPlan(start, (plan, s) => {
+    const c = plan.cooks.find((x) => x.id === cookId);
+    if (!c) fail("That cook is not in the plan.");
+    const cooked = cookedIds(s, start);
+    if (cooked.has(cookId)) fail("That one is cooked already.");
+    if (portions !== null && !(Number.isInteger(portions) && portions >= 1 && portions <= MOST_PORTIONS))
+      fail(`Pick between 1 and ${MOST_PORTIONS} portions.`);
+    if (portions === null) delete c!.set;
+    else c!.set = portions;
+    // Whole-pack portions were worked out for the old portions, as for a move.
+    const bought = Boolean(plan.shop?.deliveredOn || plan.trips?.some((t) => t.doneOn));
+    if (!bought) return roundAgain(plan, kitchenOf(s, start), cooked);
+    plan.cooks = plan.cooks.map((x) => (cooked.has(x.id) ? x : withoutRound(x)));
   });
 }
 

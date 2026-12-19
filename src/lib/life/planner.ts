@@ -20,6 +20,12 @@ export type Cook = {
   /** Minutes after midnight the session starts. */
   start: number;
   portions: number;
+  /**
+   * Portions the owner set for this cook. The planner keeps them rather than sizing
+   * the cook for its meals, and its extra portions feed the meals after its session,
+   * so later sessions make fewer (`sizeCooks`).
+   */
+  set?: number;
   /** Portion size against the recipe as written, so every portion of a batch is the same. */
   scale: number;
   /** Portions this much bigger than the target (at most 1.15), to finish a whole pack. */
@@ -597,6 +603,11 @@ export function lastFeedsUntil(start: string, mode: WeekMode | undefined, routin
  * puts them (`assign`), so a session makes that many fewer for its days, spread
  * across its dishes and never under 2 a dish: no extra portions to freeze as spare,
  * and nothing bought for them.
+ *
+ * A cook the owner set portions for (`set`) keeps them; its session's other dishes
+ * share what its days still need. Set portions past the session's days feed the next
+ * sessions' meals while still in date (or frozen, for a dish that freezes), so those
+ * sessions make that many fewer, never under 2 a dish.
  */
 export function sizeCooks(plan: WeekPlan, routine: Routine, kcal: number, stock: StockBatch[] = []): Cook[] {
   const days = weekDays(plan.start);
@@ -636,11 +647,19 @@ export function sizeCooks(plan: WeekPlan, routine: Routine, kcal: number, stock:
     until: sessions[i + 1] !== undefined ? readyOf(sessions[i + 1]) : Infinity,
   }));
   const sized = new Map<string, number>();
-  for (const { group, ready, until } of windows) {
+  /** Portions the owner set beyond what their own session's days take, by session. */
+  const over = new Map<number, number>();
+  for (const [i, { group, ready, until }] of windows.entries()) {
     const need = slots.filter((s) => s >= ready && s < until).length;
-    const each = Math.floor(need / group.length);
-    let extra = need - each * group.length;
-    for (const c of group) {
+    const set = group.filter((c) => c.set !== undefined);
+    const given = set.reduce((t, c) => t + c.set!, 0);
+    for (const c of set) sized.set(c.id, c.set!);
+    if (given > need) over.set(i, given - need);
+    const free = group.filter((c) => c.set === undefined);
+    const left = Math.max(0, need - given);
+    const each = Math.floor(left / free.length);
+    let extra = left - each * free.length;
+    for (const c of free) {
       const n = Math.max(2, each + (extra > 0 ? 1 : 0));
       if (extra > 0) extra--;
       sized.set(c.id, n);
@@ -653,7 +672,7 @@ export function sizeCooks(plan: WeekPlan, routine: Routine, kcal: number, stock:
       if (r.meal === "breakfast")
         return {
           ...c,
-          portions: c.portions || breakfastPortions(plan, c, r),
+          portions: c.set ?? (c.portions || breakfastPortions(plan, c, r)),
           scale: portionScale(r, kcal * SPLIT.breakfast) * (c.round ?? 1),
         };
       const main: Cook = { ...c, portions: sizes.get(c.id) ?? c.portions, scale: cookScale(r, kcal) * (c.round ?? 1) };
@@ -663,24 +682,45 @@ export function sizeCooks(plan: WeekPlan, routine: Routine, kcal: number, stock:
       return main;
     });
   const cooks = withSizes(sized);
-  if (!stock.some((b) => b.left > 0) || !windows.length) return cooks;
+  const fewer = new Map(sized);
+  /** Takes `n` portions off a session's dishes the owner didn't set, the biggest first, never under 2 a dish. */
+  const shrink = (group: Cook[], n: number) => {
+    while (n > 0) {
+      const most = group
+        .filter((c) => c.set === undefined && fewer.get(c.id)! > 2)
+        .sort((a, b) => fewer.get(b.id)! - fewer.get(a.id)!)[0];
+      if (!most) break;
+      fewer.set(most.id, fewer.get(most.id)! - 1);
+      n--;
+    }
+  };
+  // Portions the owner set past their session's days feed the next sessions' meals,
+  // in time order, while still in date (or frozen, for a dish that freezes).
+  for (const [i, extra] of over) {
+    const from = windows[i].group.filter((c) => c.set !== undefined);
+    const keeps = (date: string) => from.some((c) => inDate(c, date) || recipe(c.recipe)!.keeps.freezes);
+    let n = extra;
+    for (const w of windows.slice(i + 1)) {
+      const fed = Math.min(
+        n,
+        slots.filter((s) => s >= w.ready && s < w.until && keeps(addDays(plan.start, Math.floor(s / 1440)))).length,
+      );
+      shrink(w.group, fed);
+      n -= fed;
+    }
+  }
+  const setMore = [...fewer].some(([id, n]) => n !== sized.get(id));
+  if ((!stock.some((b) => b.left > 0) && !setMore) || !windows.length) return cooks;
 
   // Lunches and dinners each session's days take from the kitchen, as the week places them.
   const placed = assign({ ...plan, cooks }, routine, stock, kcal);
   const minute = (p: Placement) => minuteOf(plan.start, p.date, p.time);
   const isMeal = (p: Placement) => p.slot === "lunch" || p.slot === "dinner";
-  const fewer = new Map(sized);
-  for (const w of windows) {
-    let n = placed.filter(
-      (p) => isMeal(p) && p.source === "stock" && minute(p) >= w.ready && minute(p) < w.until,
-    ).length;
-    while (n > 0) {
-      const most = w.group.filter((c) => fewer.get(c.id)! > 2).sort((a, b) => fewer.get(b.id)! - fewer.get(a.id)!)[0];
-      if (!most) break;
-      fewer.set(most.id, fewer.get(most.id)! - 1);
-      n--;
-    }
-  }
+  for (const w of windows)
+    shrink(
+      w.group,
+      placed.filter((p) => isMeal(p) && p.source === "stock" && minute(p) >= w.ready && minute(p) < w.until).length,
+    );
   // Smaller cooks can shift which meal takes what: a lunch or dinner that would now
   // go without gets a portion back from the latest smaller session ready for it.
   const before = new Map(placed.map((p) => [p.id, p.source]));

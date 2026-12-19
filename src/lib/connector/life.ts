@@ -480,6 +480,60 @@ export const LIFE_TOOLS: Tool[] = [
     },
   },
   {
+    name: "set_cook_portions",
+    title: "Set a cook's portions",
+    description:
+      "Set how many portions a planned cook not cooked yet makes, as the recipe page's Plan button does, so the meal plan keeps that number instead of sizing the cook for its meals. Its extra portions feed the meals after its session while still in date (or frozen, for a dish that freezes), so later cooks make fewer, never under 2 a dish, and the shopping list follows. Fewer portions than its meals take leaves those meals to other food or empty. portions null hands the cook back to the planner. Take cook_id from get_life_day for the day the cook is planned, and give that day as date. The reply lists every cook still to come in the week with its portions now, and the recipe page with the amounts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        cook_id: COOK_ID,
+        date: PLANNED_ON,
+        portions: {
+          type: ["integer", "null"],
+          minimum: 1,
+          maximum: ops.MOST_PORTIONS,
+          description: `Portions to cook, 1 to ${ops.MOST_PORTIONS}; null lets the planner size it again.`,
+        },
+      },
+      required: ["cook_id", "portions"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    async run(args, { base }) {
+      const portions = args.portions === null ? null : Number(args.portions);
+      const loaded = await loadLife();
+      if (loaded.error !== undefined) return err(loaded.error);
+      const date = day(args);
+      const found = plannedCookOn(loaded.state, date, args.cook_id);
+      if (found.error !== undefined) return err(found.error);
+      const { v, c, r, cooked } = found;
+      if (cooked) return err(`${r.name} is already logged as cooked, so its portions are what was cooked.`);
+      const done = await ops.setCookPortions(v.start, c.id, portions);
+      if (done.error) return err(done.error);
+      const after = await loadLife();
+      const plan = after.error === undefined ? viewOn(after.state, date).plan : null;
+      const logged = after.error === undefined ? after.state : null;
+      const cooks = (plan?.cooks ?? [])
+        .filter((x) => !logged || !cookBatches(logged, v.start, x.id).length)
+        .map((x) => ({
+          cook_id: x.id,
+          recipe: recipe(x.recipe)?.name,
+          day: x.date,
+          at: clock(x.start),
+          portions: x.portions,
+          ...(x.set !== undefined ? { set_by_owner: true } : {}),
+        }));
+      return ok({
+        set: r.name,
+        portions: cooks.find((x) => x.cook_id === c.id)?.portions ?? portions,
+        cooks_to_come: cooks,
+        recipe_page: `${base}/life/recipes/${r.key}?cook=${encodeURIComponent(c.id)}`,
+        page: `${base}/life`,
+      });
+    },
+  },
+  {
     name: "skip_cook",
     title: "Take a cook off the week",
     description:
@@ -695,4 +749,4 @@ export const LIFE_TOOLS: Tool[] = [
 ];
 
 export const LIFE_INSTRUCTIONS =
-  "Meals, cooking, the gym and weight are the Life space: call get_life_day first, then log with log_weight, log_meal and log_gym_set. When the owner says they are done at the gym, call finish_gym_session after the last set, or tomorrow offers the same workout again. When they say they cooked a planned meal, call log_cook with its cook_id from get_life_day, so the fridge and the cupboard stay right. When a cook or a shop won't happen when planned, move it within its meal week with move_cook or move_shop; when the owner has food in already and a cook isn't needed, skip_cook takes it off, and a shop left with nothing to buy drops off. A meal cooked fresh goes back to the batch plan with back_to_batch_plan. For shopping, what to eat up, or what is left in the kitchen to plan around, call get_kitchen. When the owner says food in the fridge is still fine past its eat_by, say the Food Standards Agency's advice once, then set_still_fine records it. Life never goes on tasks: personal to-dos and deadlines are the Life to-dos (add_life_todo, list_life_todos). The owner's food rules (allergies with their nuance) live in the portal; only suggest food from its recipes, and say if something might not suit them.";
+  "Meals, cooking, the gym and weight are the Life space: call get_life_day first, then log with log_weight, log_meal and log_gym_set. When the owner says they are done at the gym, call finish_gym_session after the last set, or tomorrow offers the same workout again. When they say they cooked a planned meal, call log_cook with its cook_id from get_life_day, so the fridge and the cupboard stay right. When a cook or a shop won't happen when planned, move it within its meal week with move_cook or move_shop; when the owner wants a cook to make more or fewer portions, set_cook_portions sets them and later cooks follow; when the owner has food in already and a cook isn't needed, skip_cook takes it off, and a shop left with nothing to buy drops off. A meal cooked fresh goes back to the batch plan with back_to_batch_plan. For shopping, what to eat up, or what is left in the kitchen to plan around, call get_kitchen. When the owner says food in the fridge is still fine past its eat_by, say the Food Standards Agency's advice once, then set_still_fine records it. Life never goes on tasks: personal to-dos and deadlines are the Life to-dos (add_life_todo, list_life_todos). The owner's food rules (allergies with their nuance) live in the portal; only suggest food from its recipes, and say if something might not suit them.";

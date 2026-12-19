@@ -41,6 +41,11 @@ export async function removeCook(start: string, cookId: string) {
   return ops.removeCook(start, cookId);
 }
 
+export async function setCookPortions(start: string, cookId: string, portions: number | null) {
+  await requireOwner();
+  return ops.setCookPortions(start, cookId, portions);
+}
+
 export async function moveCookSession(
   start: string,
   from: { date: string; at: number },
