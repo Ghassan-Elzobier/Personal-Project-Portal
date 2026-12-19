@@ -183,6 +183,10 @@ select is(jsonb_array_length(public.compass_push_read('2026-12-08') -> 'subscrip
   'Given a new key pair, When the owner reads push, Then subscriptions made with the old one are gone');
 
 -- Metrics: push counts only when asked for, counts only.
+-- The switches above were stamped with the real now(); pin them inside the
+-- window read below, so the test doesn't depend on the day it runs.
+reset role;
+update portal.compass_push_switches set at = '2026-12-09 12:00:00+00';
 select pg_temp.act_as_anon();
 select is(
   public.compass_metrics('made-up-metrics-key', '2026-12-09', 28, true) -> 'push',
