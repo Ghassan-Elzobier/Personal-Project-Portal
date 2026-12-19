@@ -23,9 +23,12 @@ import {
   type Product,
 } from "@/lib/life/shopping";
 import { cupboardRows } from "@/lib/life/kitchen-read";
+import { INGREDIENTS } from "@/lib/life/ingredients";
+import { keepingNow } from "@/lib/life/keeping";
 import { cookedIds, deliveryList, freezeToday, tripLists, weekView, type WeekView } from "@/lib/life/state";
 import type { AgendaItem } from "@/lib/life/agenda";
 import { attempt } from "@/lib/portal/data";
+import { withFoodBudget } from "@/lib/portal/money";
 import { loadScheduleWeek, resolveWeek } from "@/lib/portal/schedule";
 import Link from "next/link";
 import { eligible, sessionDates } from "@/lib/life/suggest";
@@ -55,7 +58,8 @@ export default async function KitchenPage({
       </div>
     );
   }
-  const s = loaded.state;
+  // The shop's budget: Life's own, or Money's groceries a week when that's blank.
+  const s = withFoodBudget(loaded.state, money?.data ?? null);
   const which = week === "next" ? "next" : "this";
   const v = weekView(s, which);
   const soon = soonToUse(s.stock, s.today);
@@ -415,6 +419,14 @@ function Cupboard({ s }: { s: S }) {
     })(),
     goodUntil: r.goodUntil ? dayLabel(r.goodUntil, s.today) : null,
     thenUntil: r.thenUntil ? dayLabel(r.thenUntil, s.today) : null,
+    keeping: (() => {
+      const k = keepingNow(
+        s.stock.find((x) => x.item === r.item),
+        r.item,
+        s.today,
+      );
+      return k ? { ...k, today: s.today, raw: INGREDIENTS.get(r.item)?.raw !== undefined } : null;
+    })(),
   }));
   return <CupboardView rows={rows} />;
 }

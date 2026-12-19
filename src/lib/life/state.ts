@@ -230,7 +230,9 @@ export function buildState(raw: LifeRaw, today: string): LifeState {
   const prevPlan = plans.find((p) => p.start === prevStart)?.data ?? null;
   const eaten = eatenShare(raw.meals, today);
   const adjustment =
-    setUp && kg !== null ? adjust(raw.weights, today, kg, profile.goal, eaten, profile.goal.startedOn) : null;
+    setUp && kg !== null
+      ? adjust(raw.weights, today, kg, profile.goal, eaten, profile.goal.startedOn, profile.goal.adjustedOn)
+      : null;
   return withKitchenReminders({
     ...raw,
     plans,

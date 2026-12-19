@@ -3,11 +3,11 @@ import { timeZone } from "../config/env";
 import { now } from "../dates/clock";
 import { reportCaught } from "../errors/report-caught";
 import { addDays, dateIn } from "../dates/week";
-import { budgetView, mondayOf, monthStart, parseBudget, type BudgetData, type BudgetView } from "./budget";
+import { mondayOf, monthStart, parseBudget, type BudgetData, type BudgetView } from "./budget";
 import { checkIn, type CheckIn } from "./checkin";
-import { FORECAST_DAYS, forecast, type Forecast } from "./forecast";
-import { paydayMoves } from "./moves";
+import type { Forecast } from "./forecast";
 import { ongoingPlans, withOngoing, type OngoingPlan } from "./ongoing";
+import { planNumbers } from "./plan";
 import { prompts, type Prompt } from "./prompts";
 import { parseMoney, parseTransactions, type MoneyState, type Txn } from "./state";
 import { MoneyStoreError, readBudget, readMoney, readTransactions } from "./store";
@@ -28,25 +28,33 @@ export type MoneyPage = {
   today: string;
 };
 
+/**
+ * The budget for `today`, read once: `read` as the database sends it, parsed, which the
+ * regular costs' cards need (ongoingPlans), and `data` with every regular cost counted and
+ * every goal the owner unticked left out (budgetData). Read every budget through this; the
+ * week's view and the forecast come from planNumbers (plan.ts).
+ */
+export async function readPlan(today: string): Promise<{ read: BudgetData; data: BudgetData }> {
+  const read = parseBudget(await readBudget(monthStart(today), mondayOf(today)));
+  return { read, data: withOngoing(read, today) };
+}
+
 /** The Money state with recent transactions and the budget, or a message saying why it could not be read. */
 export async function loadMoney(): Promise<(MoneyPage & { error?: undefined }) | { error: string }> {
   try {
     const today = dateIn(now(), timeZone());
-    const [money, txns, budget] = await Promise.all([
+    const [money, txns, { read, data }] = await Promise.all([
       readMoney(monthStart(today)),
       readTransactions(addDays(today, -LIST_DAYS)),
-      readBudget(monthStart(today), mondayOf(today)),
+      readPlan(today),
     ]);
-    // Every regular cost counted and every goal the owner unticked left out, as the
-    // engine and Claude count them.
-    const read = parseBudget(budget);
-    const data = withOngoing(read, today);
+    const { view, forecast } = planNumbers(data, today);
     return {
       state: parseMoney(money),
       txns: parseTransactions(txns),
       budget: data,
-      view: budgetView(data, today),
-      forecast: forecast(data, today, FORECAST_DAYS, paydayMoves(data, today)),
+      view,
+      forecast,
       ongoing: ongoingPlans(read, today),
       without: (data.leftOut ?? []).map((g) => g.id),
       today,
@@ -71,22 +79,12 @@ export async function loadToday(): Promise<{
 } | null> {
   try {
     const today = dateIn(now(), timeZone());
-    const [budget, money] = await Promise.all([
-      readBudget(monthStart(today), mondayOf(today)),
-      readMoney(monthStart(today)),
-    ]);
-    const data = withOngoing(parseBudget(budget), today);
-    const view = budgetView(data, today);
+    const [{ data }, money] = await Promise.all([readPlan(today), readMoney(monthStart(today))]);
+    const { view, forecast } = planNumbers(data, today);
     return {
       data,
       view,
-      prompts: prompts(
-        data,
-        view,
-        forecast(data, today, FORECAST_DAYS, paydayMoves(data, today)),
-        parseMoney(money).alerts,
-        today,
-      ),
+      prompts: prompts(data, view, forecast, parseMoney(money).alerts, today),
       checkIn: checkIn(data, view, today),
       today,
     };

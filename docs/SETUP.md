@@ -321,6 +321,8 @@ npm run dev
 ```
 
 Checks: `npm run check`, then `npm run test:e2e` and `npm run test:db` (docs/FACTORY.md).
+A second `npm run test:e2e` resets the local database to the seed first, so an earlier
+run's leftovers can't fail it; `E2E_KEEP_DB=1` keeps the data as it is.
 
 To try the connector locally, point an MCP client such as the MCP Inspector at
 `http://localhost:3000/api/mcp`. Under `next dev`, localhost redirect URIs are
