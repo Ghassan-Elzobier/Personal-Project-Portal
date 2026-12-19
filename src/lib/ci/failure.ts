@@ -34,13 +34,13 @@ const REAL: [FailureKind, RegExp][] = [
   ["guard", /^Guard: \d+ problem\(s\) against/m],
   ["types", /error TS\d+:/],
   ["e2e", /✘|\d+\) \[[\w-]+\] ›|Error: expect\(/],
-  ["database", /^not ok \d+/m],
+  ["database", /^not ok \d+|^# Failed test \d+/m],
   ["format", /Code style issues found|\[warn\] .*\n.*Code style issues/],
   ["lint", /^\s*\d+:\d+\s+error\s+/m],
 ];
 
 const MATTERS =
-  /✘|\) \[[\w-]+\] ›|Error:|Expected|Received|error TS|^not ok|\berror\b|\[warn\]|Guard:|failed to|address already|timed out|ECONN|rate limit/i;
+  /✘|\) \[[\w-]+\] ›|Error:|Expected|Received|error TS|^not ok|^# Failed test|^#\s+(?:have|want):|\berror\b|\[warn\]|Guard:|failed to|address already|timed out|ECONN|rate limit/i;
 
 /** What failed, why, and the few lines that show it. */
 export function classifyFailure(log: string): Failure {
