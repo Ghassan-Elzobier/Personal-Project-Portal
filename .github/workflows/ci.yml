@@ -1,4 +1,4 @@
-# Every pull request and every push to main. Two jobs, both required to merge:
+# Every pull request, every push to main and nightly on main. Two jobs, both required to merge:
 #   Checks       fast and deterministic: format, lint, types, unit tests, dead code
 #   Integration  the database tests and the end-to-end suite on a local Supabase,
 #                then the restore drill: a backup of that database restores row for row
@@ -9,6 +9,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Nightly on main, so a test that breaks with the date (or a dependency that moved)
+  # shows up the same day, not at the next merge. CI triage watches it (main-health.mjs).
+  schedule:
+    - cron: "41 3 * * *"
 
 permissions:
   contents: read

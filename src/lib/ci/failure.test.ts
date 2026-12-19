@@ -75,3 +75,19 @@ test("a fix is tried only on the owner's own branches, for real failures, twice 
   assert.equal(shouldAttemptFix({ ...base, labels: ["no-autofix"] }), false);
   assert.equal(shouldAttemptFix({ ...base, excerpt: "" }), false);
 });
+
+test("a pgTAP failure in prove's summary is a database failure, with the test and its values in the excerpt", () => {
+  // From the run that held twelve pull requests on 14 December: prove prints no "not ok" line.
+  const log = [
+    "Received 682 of 682 (100.0%), 0.0 MBs/sec",
+    '# Failed test 35: "Given push turned on three times, When the counts are read, Then they come back"',
+    '#         have: {"sent": 3, "turned_on": 0}',
+    '#         want: {"sent": 3, "turned_on": 3}',
+    "# Looks like you failed 1 test of 38",
+    "error running container: exit 1",
+  ].join("\n");
+  const failure = classifyFailure(log);
+  assert.equal(failure.kind, "database");
+  assert.match(failure.excerpt, /# Failed test 35/);
+  assert.match(failure.excerpt, /have: \{"sent": 3, "turned_on": 0\}/);
+});
