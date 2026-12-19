@@ -23,7 +23,7 @@ import {
   type UnitFact,
 } from "./match";
 import { closingSoon, employerKey, isLive, needsNextStep } from "./next-step";
-import { rhythmLine, searchRhythm, sentThisWeek, type Rhythm } from "./rhythm";
+import { aimRows, rhythmLine, searchRhythm, sentThisWeek, type AimRow, type Rhythm } from "./rhythm";
 import { listContacts, listEvidence, listPostings, listSources, type JobRow, type JobSource } from "./store";
 
 // Everything the job pages and the Today hub show, worked out from the roles on file,
@@ -109,6 +109,8 @@ export type JobBoard = {
   units: Map<string, UnitFact>;
   /** Applications sent in each of the last eight weeks. */
   rhythm: Rhythm;
+  /** What came of the applications sent in those weeks, by fit group. */
+  aim: AimRow[];
 };
 
 /** The overview may be a promise still loading: the board's own reads start without waiting for it. */
@@ -183,6 +185,7 @@ export async function loadJobBoard(study?: StudyOverview | Promise<StudyOverview
     lastRead: reads.at(-1) ?? null,
     units,
     rhythm: searchRhythm(roles, overview.today),
+    aim: aimRows(roles, overview.today),
   };
 }
 

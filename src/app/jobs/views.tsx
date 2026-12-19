@@ -3,7 +3,7 @@ import { Chip, Empty, SectionTitle, ToggleChip, type Tone } from "@/components/u
 import { shortDate } from "@/lib/dates/week";
 import { familyName } from "@/lib/jobs/classify";
 import type { JobBoard, RoleView } from "@/lib/jobs/load";
-import { rhythmLine, type Rhythm } from "@/lib/jobs/rhythm";
+import { rhythmLine, type AimRow, type Rhythm } from "@/lib/jobs/rhythm";
 import { BANDS, type Band, type MarketRow, type SkillStatus, type Standing } from "@/lib/jobs/match";
 import { closesLabel, closingSoon, needsNextStep } from "@/lib/jobs/next-step";
 import { LEVELS, SKILLS } from "@/lib/jobs/skills";
@@ -563,6 +563,35 @@ function SearchRhythm({ rhythm }: { rhythm: Rhythm }) {
   );
 }
 
+/**
+ * What came of the applications sent in the same eight weeks, by today's fit: sent, and
+ * how many reached interview at any point. Counts only and neutral colours, so a few
+ * roles read as a record, never a verdict. Hidden until something has been sent.
+ */
+function AimOutcomes({ rows }: { rows: AimRow[] }) {
+  const sent = rows.reduce((n, r) => n + r.sent, 0);
+  if (sent === 0) return null;
+  return (
+    <section aria-labelledby="aim-title" className="space-y-2">
+      <SectionTitle>
+        <span id="aim-title">What came of them</span>
+      </SectionTitle>
+      <p className="text-sm text-muted">The same eight weeks, by how close a fit each role is today.</p>
+      <ul className="space-y-1">
+        {rows.map((r) => (
+          <li key={r.key} className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
+            <span className="min-w-0 text-body">{r.label}</span>
+            <span className="text-muted tabular-nums">
+              {r.sent} sent, {r.interviewed} reached interview
+            </span>
+          </li>
+        ))}
+      </ul>
+      {sent < 5 && <p className="text-xs text-muted">Too few yet to read much into.</p>}
+    </section>
+  );
+}
+
 const STAGE_NAMES: [string, string][] = [
   ["saved", "Saved"],
   ["applied", "Applied"],
@@ -591,6 +620,7 @@ export function ApplicationsView({ board, filters }: { board: JobBoard; filters:
   return (
     <div className="space-y-8">
       <SearchRhythm rhythm={board.rhythm} />
+      <AimOutcomes rows={board.aim} />
 
       {closing.length > 0 && (
         <section aria-labelledby="closing-title" className="space-y-2">

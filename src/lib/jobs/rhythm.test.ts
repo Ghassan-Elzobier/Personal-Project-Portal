@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rhythmLine, searchRhythm, sentThisWeek } from "./rhythm.ts";
+import { aimRows } from "./rhythm.ts";
 import type { Band } from "./match.ts";
 
 // Made-up applications: the repository is public. 2026-11-25 is a Wednesday.
@@ -76,4 +77,32 @@ test("the summary line reads as a record, with no target", () => {
     "1 sent in 8 weeks, 1 of them a close fit, 0 now at interview or offer.",
   );
   assert.equal(rhythmLine(searchRhythm([], TODAY)), "None sent in the last 8 weeks.");
+});
+
+test("aimRows counts a role interviewed and then rejected as sent and reached interview in its group", () => {
+  const rows = aimRows(
+    [
+      { ...sent("2026-11-24", "rejected", "ready"), interviewed: true },
+      { ...sent("2026-11-10", "applied", "one_gap"), interviewed: false },
+      { ...sent("2026-11-03", "interview", "stretch"), interviewed: false },
+      { ...sent("2026-11-03", "rejected", "unread"), interviewed: false },
+    ],
+    TODAY,
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.key, r.sent, r.interviewed]),
+    [
+      ["close", 1, 1],
+      ["one_gap", 1, 0],
+      ["stretch", 2, 1],
+    ],
+  );
+});
+
+test("aimRows leaves out a role sent nine weeks ago, and one never sent", () => {
+  const rows = aimRows(
+    [{ ...sent("2026-09-30", "rejected", "ready"), interviewed: true }, { ...sent(null, "saved", "ready") }],
+    TODAY,
+  );
+  assert.ok(rows.every((r) => r.sent === 0 && r.interviewed === 0));
 });
