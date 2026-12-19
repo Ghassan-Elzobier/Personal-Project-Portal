@@ -61,3 +61,36 @@ test("eating under plan is named before the target goes up", () => {
   assert.equal(a.change, 0);
   assert.match(a.why, /70%/);
 });
+
+test("after a nudge is taken, the target waits two weeks and names the day it looks again", () => {
+  const flat = series(
+    "2026-11-01",
+    Array.from({ length: 21 }, () => 65),
+  );
+  assert.equal(adjust(flat, "2026-11-21", 65, BULK, 1, "2026-11-01").change, 150);
+  const a = adjust(flat, "2026-11-21", 65, BULK, 1, "2026-11-01", "2026-11-21");
+  assert.equal(a.change, 0);
+  assert.match(a.why, /21 Nov/);
+  assert.match(a.why, /5 Dec/);
+  assert.equal(adjust(flat, "2026-12-04", 65, BULK, 1, "2026-11-01", "2026-11-21").change, 0);
+});
+
+test("two weeks after a nudge, only the weigh-ins since it count", () => {
+  // On pace (0.26 kg a week, 0.4% of 65 kg) since the nudge on 21 Nov.
+  const since = Array.from({ length: 14 }, (_, i) => ({ day: addDays("2026-11-22", i), kg: 65 + (0.26 / 7) * i }));
+  const flatBefore = series(
+    "2026-11-01",
+    Array.from({ length: 21 }, () => 65),
+  );
+  const fallingBefore = series(
+    "2026-11-01",
+    Array.from({ length: 21 }, (_, i) => 67 - 0.1 * i),
+  );
+  const a = adjust([...flatBefore, ...since], "2026-12-05", 65, BULK, 1, "2026-11-01", "2026-11-21");
+  const b = adjust([...fallingBefore, ...since], "2026-12-05", 65, BULK, 1, "2026-11-01", "2026-11-21");
+  assert.equal(a.change, 0);
+  assert.match(a.why, /On pace/);
+  assert.deepEqual(a, b);
+  // Without the nudge's day, the falling weeks before it would change the rate.
+  assert.notDeepEqual(adjust([...fallingBefore, ...since], "2026-12-05", 65, BULK, 1, "2026-11-01"), a);
+});
