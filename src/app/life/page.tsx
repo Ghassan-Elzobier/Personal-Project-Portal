@@ -28,13 +28,15 @@ import { planWeek } from "./actions";
 import { clock, dayLabel, LifeHeader, SetupCard, weekRange, weekdayShort } from "./parts";
 import { AteThem, RateEaten, WeekView, type Alt, type CookGroup, type DayView, type WeekCostView } from "./week-view";
 import { toRate } from "@/lib/life/to-rate";
+import { loadToday } from "@/lib/money/load";
+import { withFoodBudget } from "@/lib/portal/money";
 
 export const metadata: Metadata = { title: "Meals" };
 export const dynamic = "force-dynamic";
 
 export default async function MealsPage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
-  // Both start at once: life_read checks for the owner itself.
-  const [, loaded, params] = await Promise.all([requireOwner(), loadLife(), searchParams]);
+  // All start at once: life_read checks for the owner itself; Money gives the shop its budget when Life has none.
+  const [, loaded, params, moneyToday] = await Promise.all([requireOwner(), loadLife(), searchParams, loadToday()]);
   if (loaded.error !== undefined) {
     return (
       <div className="space-y-6">
@@ -43,7 +45,8 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
       </div>
     );
   }
-  const s = loaded.state;
+  // The shop's budget: Life's own, or Money's groceries a week when that's blank.
+  const s = withFoodBudget(loaded.state, moneyToday?.data ?? null);
   const which = params.week === "next" ? "next" : "this";
   const v = weekView(s, which);
   const end = addDays(v.start, 6);
