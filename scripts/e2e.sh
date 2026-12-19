@@ -5,6 +5,8 @@
 #
 #   npm run test:e2e                       everything
 #   npm run test:e2e -- e2e/pages.spec.ts  one file (any Playwright arguments)
+#   npm run test:e2e -- e2e/state-x.spec.ts   only save tests named: signs in, then
+#                                          runs just those files (src/lib/ci/e2e-plan.ts)
 #   npm run test:e2e:update                re-render screenshot baselines on purpose
 #   npm run test:e2e:update -- e2e/visual.spec.ts   only that file's
 #
@@ -46,7 +48,17 @@ mkdir -p e2e/.auth
 # From here on the suite may change the database; the next run resets it.
 touch "$DB_USED_MARKER"
 
-# 4. The suite.
+# 4. The suite. Naming only save tests (e2e/state-*.spec.ts) makes two runs, sign-in
+#    and then just those files, instead of every suite the state project depends on.
+#    Anything else, as in CI, is one run of the arguments as given.
+plan=()
+mapfile -d '' plan < <(node --experimental-strip-types --no-warnings scripts/e2e-plan.mjs "$@")
+wait $!
+if [ "${#plan[@]}" -eq 0 ]; then
+  echo "scripts/e2e-plan.mjs gave no runs." >&2
+  exit 1
+fi
+
 if command -v docker >/dev/null 2>&1 && [ "${E2E_NO_DOCKER:-}" != "1" ]; then
   env_args=()
   for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SITE_URL \
@@ -54,11 +66,21 @@ if command -v docker >/dev/null 2>&1 && [ "${E2E_NO_DOCKER:-}" != "1" ]; then
     env_args+=(-e "$name")
   done
   while IFS= read -r name; do env_args+=(-e "$name"); done < <(sed -nE 's/^([A-Z_][A-Z0-9_]*)=.*/\1/p' .env.example)
-  exec docker run --rm --network host --ipc host \
-    --user "$(id -u):$(id -g)" -e HOME=/tmp "${env_args[@]}" \
-    -v "$PWD":/work -w /work "$PLAYWRIGHT_IMAGE" \
-    npx playwright test "$@"
+  playwright() {
+    docker run --rm --network host --ipc host \
+      --user "$(id -u):$(id -g)" -e HOME=/tmp "${env_args[@]}" \
+      -v "$PWD":/work -w /work "$PLAYWRIGHT_IMAGE" \
+      npx playwright test "$@"
+  }
 else
   echo "Docker not found: running on the host and skipping screenshots." >&2
-  exec npx playwright test --grep-invert "looks as approved" "$@"
+  playwright() { npx playwright test --grep-invert "looks as approved" "$@"; }
 fi
+
+i=0
+while [ "$i" -lt "${#plan[@]}" ]; do
+  count="${plan[$i]}"
+  run_args=("${plan[@]:$((i + 1)):count}")
+  i=$((i + 1 + count))
+  playwright "${run_args[@]}"
+done
