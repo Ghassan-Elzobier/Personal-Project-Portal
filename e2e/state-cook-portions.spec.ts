@@ -94,7 +94,10 @@ test("portions planned from the recipe page stay at once and after a reload, and
       await page.reload();
       await expect(kept).toBeVisible();
 
-      await page.getByRole("button", { name: "Size it for its meals again" }).click();
+      const again = page.getByRole("button", { name: "Size it for its meals again" });
+      await again.click();
+      // The save lands before the page is left: the button goes once the cook is the planner's again.
+      await expect(again).toHaveCount(0);
       await page.goto(`/life/recipes/${cook.key}?cook=${encodeURIComponent(cook.id)}`);
       await expect(page.getByText(`${cook.portions} portions, sized to your target`)).toBeVisible();
       expect(await portionsOf(claude, cook.date, cook.id)).toBe(cook.portions);
