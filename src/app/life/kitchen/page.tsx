@@ -34,7 +34,8 @@ import Link from "next/link";
 import { eligible, sessionDates } from "@/lib/life/suggest";
 import { ErrorNote, Tabs } from "@/components/ui";
 import { clock, dayLabel, LifeHeader, weekdayShort, weekRange } from "../parts";
-import { CupboardView, DoneTrips, FridgeView, ShopView, type SavedProduct, type ShopLine } from "./views";
+import { CupboardView, FridgeView } from "./views";
+import { DoneTrips, ShopView, type SavedProduct, type ShopLine } from "./shop";
 
 export const metadata: Metadata = { title: "Kitchen" };
 export const dynamic = "force-dynamic";
