@@ -295,8 +295,8 @@ export function swapCook(start: string, cookId: string, recipeKey: string): Prom
   });
 }
 
-/** The most portions one cook can be set to make. */
-export const MOST_PORTIONS = 12;
+/** The most portions one cook can be set to make: as many as a recipe page shows (`recipeAmounts`). */
+export const MOST_PORTIONS = 20;
 
 /**
  * Sets how many portions a planned cook not cooked yet makes, or (null) hands it back
