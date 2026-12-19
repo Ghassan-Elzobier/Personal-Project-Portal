@@ -145,6 +145,12 @@ export async function notStarted(id: number) {
   return ops.notStarted(id);
 }
 
+export async function setGoalMonthly(id: number, pence: number | null) {
+  await requireOwner();
+  if (!Number.isInteger(id)) return { error: "Pick a goal." };
+  return ops.setGoalMonthly(id, pence === null ? null : Number(pence));
+}
+
 export async function removeGoal(id: number) {
   await requireOwner();
   return ops.removeGoal(Number(id));

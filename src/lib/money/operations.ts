@@ -481,6 +481,19 @@ export function notStarted(id: number): Promise<Result> {
   });
 }
 
+/**
+ * Gives a saver a steady monthly amount, the one its standing order moves (null: back
+ * to the plan's pace). Each payday then asks for that and no more.
+ */
+export function setGoalMonthly(id: number, pence: number | null): Promise<Result> {
+  return run(async () => {
+    if (pence !== null && !(Number.isInteger(pence) && pence > 0 && pence <= 100_000_000))
+      throw new store.MoneyStoreError("A monthly amount is more than £0.");
+    await store.saveGoal({ id, payment_pence: pence });
+    return {};
+  });
+}
+
 export function removeGoal(id: number): Promise<Result> {
   return run(async () => {
     await store.removeGoal(id);
