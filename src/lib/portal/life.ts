@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { reportCaught } from "../errors/report-caught";
 import { afterTaking, cooksToLog, eatenBeforeCooked, takenFromStock, type CookedNote } from "../life/cooked";
 import { INGREDIENTS, isSainsburysProduct, type PackUnit } from "../life/ingredients";
+import { keepingChanges, keepingProblem, type Keeping } from "../life/keeping";
 import { lowestKg } from "../life/gym/program";
 import { lifeMinutes, loadLife } from "../life/load";
 import { SPLIT, type Slot } from "../life/nutrition";
@@ -829,6 +830,44 @@ export function freezePack(item: string, goodUntil: string, qty: number, undo = 
       fail(undo ? "It isn't in the freezer any more." : "There isn't that much left.");
     const changes = freezeChanges({ item, qty, goodUntil });
     await store.changeStock(undo ? changes.map((c) => ({ ...c, qty: -(c.qty ?? 0) })) : changes, "add");
+    return {};
+  });
+}
+
+/**
+ * The Cupboard's Edit sheet: how much of some fresh food is left and how it keeps,
+ * in the fridge good until a day or in the freezer (keeping.ts). The amount comes
+ * off the soonest packs first, then every pack left moves to the state chosen.
+ */
+export function editStock(item: string, qty: number, given: Keeping | null): Promise<Result> {
+  return run(async () => {
+    // From a page: only the two shapes, whatever else came with them.
+    const keeping: Keeping | null = !given
+      ? null
+      : given.frozen === true
+        ? { frozen: true }
+        : { frozen: false, goodUntil: String((given as { goodUntil?: unknown }).goodUntil) };
+    if (!INGREDIENTS.has(item)) fail(`Unknown ingredient '${item}'.`);
+    if (!(qty >= 0)) fail("Type how much is left.");
+    let s = await state();
+    if (keeping) {
+      const problem = keepingProblem(item, keeping, s.today);
+      if (problem) fail(problem);
+    }
+    const left = leftChanges(
+      s.stock.find((r) => r.item === item),
+      item,
+      qty,
+    );
+    if (left.length) await store.changeStock(left, "add");
+    if (!keeping || qty <= 0) return {};
+    if (left.length) s = await state();
+    const moves = keepingChanges(
+      s.stock.find((r) => r.item === item),
+      item,
+      keeping,
+    );
+    if (moves.length) await store.changeStock(moves, "add");
     return {};
   });
 }

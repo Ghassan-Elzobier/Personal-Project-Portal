@@ -23,6 +23,8 @@ import {
   type Product,
 } from "@/lib/life/shopping";
 import { cupboardRows } from "@/lib/life/kitchen-read";
+import { INGREDIENTS } from "@/lib/life/ingredients";
+import { keepingNow } from "@/lib/life/keeping";
 import { cookedIds, deliveryList, freezeToday, tripLists, weekView, type WeekView } from "@/lib/life/state";
 import type { AgendaItem } from "@/lib/life/agenda";
 import { attempt } from "@/lib/portal/data";
@@ -415,6 +417,14 @@ function Cupboard({ s }: { s: S }) {
     })(),
     goodUntil: r.goodUntil ? dayLabel(r.goodUntil, s.today) : null,
     thenUntil: r.thenUntil ? dayLabel(r.thenUntil, s.today) : null,
+    keeping: (() => {
+      const k = keepingNow(
+        s.stock.find((x) => x.item === r.item),
+        r.item,
+        s.today,
+      );
+      return k ? { ...k, today: s.today, raw: INGREDIENTS.get(r.item)?.raw !== undefined } : null;
+    })(),
   }));
   return <CupboardView rows={rows} />;
 }
