@@ -61,3 +61,31 @@ export function toggle(
   if (to === "missing") missing.push(item);
   return { ticked, missing };
 }
+
+/**
+ * A shop's list split the way the page shows it: what is still to buy (by aisle,
+ * in store order, empty aisles dropped), what the shop didn't have (and the shop it
+ * goes to), and what the kitchen already has. A line the server moved on that is no
+ * longer missing ("Found it") comes back to buying at once, before the page catches up.
+ */
+export function shopGroups<A extends string, L extends { item: string; aisle: A; packs: number }>(
+  lines: L[],
+  aisles: A[],
+  notFound: { line: L; to: string | null }[],
+  missing: string[],
+  next: string | null,
+): { buying: L[]; gone: { line: L; to: string | null }[]; covered: L[]; byAisle: { aisle: A; lines: L[] }[] } {
+  const out = new Set(missing);
+  const onList = lines.filter((l) => l.packs > 0);
+  const back = notFound.filter((n) => !out.has(n.line.item)).map((n) => n.line);
+  const buying = [...onList.filter((l) => !out.has(l.item)), ...back];
+  const gone = [
+    ...notFound.filter((n) => out.has(n.line.item)),
+    ...onList.filter((l) => out.has(l.item)).map((line) => ({ line, to: next })),
+  ];
+  const covered = lines.filter((l) => l.packs === 0);
+  const byAisle = aisles
+    .map((aisle) => ({ aisle, lines: buying.filter((l) => l.aisle === aisle) }))
+    .filter((g) => g.lines.length);
+  return { buying, gone, covered, byAisle };
+}
