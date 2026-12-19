@@ -7,11 +7,11 @@ import { moneySyncKey, timeZone } from "../config/env";
 import { now } from "../dates/clock";
 import { addDays, dateIn } from "../dates/week";
 import { debtOrders, suggestDebts, suggestGoals, withDebtOrder } from "./allocate";
-import { budgetView, mondayOf, monthStart, parseBudget, parsePounds, savedNow, type BudgetData } from "./budget";
-import { budgetData } from "./ongoing";
+import { budgetView, monthStart, parsePounds, savedNow, type BudgetData } from "./budget";
 import { checkIn as checkInCard, type CheckInOption } from "./checkin";
 import { affordCheck, displacesText, type AffordCheck } from "./displaces";
 import { keyHash } from "./keys";
+import { readPlan } from "./load";
 import { listAccounts } from "./lunchflow";
 import { BankError, type AccountChoice } from "./map";
 import { newStatementRows, parseStatement, StatementError } from "./statement";
@@ -274,7 +274,7 @@ export function setWeeklyAmount(pence: number): Promise<Result> {
     if (!Number.isInteger(pence) || pence < 0 || pence > 100_000_00)
       throw new store.MoneyStoreError("Say the weekly amount in pounds.");
     const today = dateIn(now(), timeZone());
-    const floor = parseBudget(await store.readBudget(monthStart(today), mondayOf(today))).weeklyFloorPence ?? null;
+    const floor = (await readPlan(today)).read.weeklyFloorPence ?? null;
     if (floor !== null && pence < floor)
       throw new store.MoneyStoreError(
         "That's under the least a week you set. Lower it under Your plan first, if you mean to.",
@@ -296,7 +296,7 @@ export function saveRaiseShare(bp: number): Promise<Result> {
     if (!RAISE_SHARES.includes(bp as (typeof RAISE_SHARES)[number]))
       throw new store.MoneyStoreError("Pick how much of a rise goes to goals.");
     const today = dateIn(now(), timeZone());
-    const data = parseBudget(await store.readBudget(monthStart(today), mondayOf(today)));
+    const data = (await readPlan(today)).read;
     await store.saveSettings({ raise_goal_share_bp: bp, raise_since: data.raiseSince ?? today });
     return {};
   });
@@ -330,7 +330,7 @@ export async function checkAfford(amount: string): Promise<Result<{ check: Affor
     const pence = poundsToPence(amount);
     if (!pence) throw new store.MoneyStoreError("Say what it costs, in pounds.");
     const today = dateIn(now(), timeZone());
-    const data = budgetData(await store.readBudget(monthStart(today), mondayOf(today)), today);
+    const { data } = await readPlan(today);
     const check = affordCheck(data, today, pence);
     // Worded here, so the page's script need not carry the budget's working.
     return { check, displaces: displacesText(check) };
@@ -513,7 +513,7 @@ export function moveGoal(id: number, step: -1 | 1): Promise<Result> {
 export function checkIn(choice: CheckInOption["choice"], goal: number | null): Promise<Result> {
   return run(async () => {
     const today = dateIn(now(), timeZone());
-    const data = budgetData(await store.readBudget(monthStart(today), mondayOf(today)), today);
+    const { data } = await readPlan(today);
     const card = checkInCard(data, budgetView(data, today), today);
     const option = card?.options.find((o) => o.choice === choice && (o.goal ?? null) === goal);
     if (!card || !option) throw new store.MoneyStoreError("Last week is checked in already.");
@@ -526,7 +526,7 @@ export function checkIn(choice: CheckInOption["choice"], goal: number | null): P
 export function addSuggestedGoals(): Promise<Result<{ added: number }>> {
   return run(async () => {
     const today = dateIn(now(), timeZone());
-    const data = budgetData(await store.readBudget(monthStart(today), mondayOf(today)), today);
+    const { data } = await readPlan(today);
     const suggested = suggestGoals(data, today);
     for (const g of suggested)
       await store.saveGoal({
@@ -544,7 +544,7 @@ export function addSuggestedGoals(): Promise<Result<{ added: number }>> {
 
 async function budgetToday(): Promise<{ data: BudgetData; today: string }> {
   const today = dateIn(now(), timeZone());
-  return { data: budgetData(await store.readBudget(monthStart(today), mondayOf(today)), today), today };
+  return { data: (await readPlan(today)).data, today };
 }
 
 /**

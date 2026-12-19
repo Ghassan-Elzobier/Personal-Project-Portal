@@ -12,6 +12,9 @@
 # with the same fonts and browser everywhere. Without Docker it runs on the host
 # and skips the screenshot suite, since host rendering differs.
 # E2E_SKIP_BUILD=1 reuses the last build.
+# A run after an earlier one on this machine first resets the local database to
+# migrations and seed.sql, so leftovers of a failed save test can't fail it;
+# E2E_KEEP_DB=1 keeps the database as it is.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -20,12 +23,28 @@ PLAYWRIGHT_IMAGE="mcr.microsoft.com/playwright:v$(node -p 'require("@playwright/
 # 1 and 2. The local database and the test environment (shared with `npm run debug`).
 source scripts/e2e-env.sh
 
+# 2b. An earlier run used this database (its save tests may have left data
+#     behind), so start again from the seed. A fresh checkout, as in CI, has no
+#     marker and pays nothing.
+DB_USED_MARKER="e2e/.auth/db-used"
+if [ -f "$DB_USED_MARKER" ]; then
+  if [ "${E2E_KEEP_DB:-}" = "1" ]; then
+    echo "E2E_KEEP_DB=1: keeping the local database as an earlier run left it." >&2
+  else
+    echo "An earlier run used the local database: resetting it to the seed (E2E_KEEP_DB=1 skips this)." >&2
+    npx supabase db reset
+    rm -f "$DB_USED_MARKER"
+  fi
+fi
+
 # 3. A production build pointed at the local stack, made as Vercel makes it (npm run build).
 if [ "${E2E_SKIP_BUILD:-}" != "1" ]; then
   npm run build
 fi
 
 mkdir -p e2e/.auth
+# From here on the suite may change the database; the next run resets it.
+touch "$DB_USED_MARKER"
 
 # 4. The suite.
 if command -v docker >/dev/null 2>&1 && [ "${E2E_NO_DOCKER:-}" != "1" ]; then
