@@ -44,7 +44,11 @@ async function savedPlan() {
   return { plan, putBack: () => db.call("life_save_plan", { p_start: START, p_data: plan }) };
 }
 
-/** This meal week's first main cook still to come, with its recipe and portions; the week is planned first if nothing is. */
+/**
+ * This meal week's first main cook still to come, with its recipe and portions; the
+ * week is planned first if nothing is. Take `savedPlan` before it, so the week is put
+ * back as the suite found it, unplanned if it was: later save tests plan their own.
+ */
 async function aCookToCome(claude: Claude) {
   const find = async () => {
     for (let i = 0; i < 6; i++) {
@@ -63,10 +67,9 @@ async function aCookToCome(claude: Claude) {
     cook = await find();
   }
   expect(cook, "the planned week has something to cook").toBeTruthy();
-  const saved = await savedPlan();
-  const key = saved.plan?.cooks?.find((c) => c.id === cook!.id)?.recipe;
+  const key = (await savedPlan()).plan?.cooks?.find((c) => c.id === cook!.id)?.recipe;
   expect(key, "the cook is in the saved plan").toBeTruthy();
-  return { ...cook!, key: key!, saved };
+  return { ...cook!, key: key! };
 }
 
 const portionsOf = async (claude: Claude, date: string, id: string) =>
@@ -78,6 +81,7 @@ test("portions planned from the recipe page stay at once and after a reload, and
   page,
   request,
 }) => {
+  const saved = await savedPlan();
   await connected(page, request, async (claude) => {
     const cook = await aCookToCome(claude);
     const more = cook.portions + 1;
@@ -95,7 +99,7 @@ test("portions planned from the recipe page stay at once and after a reload, and
       await expect(page.getByText(`${cook.portions} portions, sized to your target`)).toBeVisible();
       expect(await portionsOf(claude, cook.date, cook.id)).toBe(cook.portions);
     } finally {
-      await cook.saved.putBack();
+      await saved.putBack();
     }
   });
 });
@@ -104,6 +108,7 @@ test("portions set through Claude show in the day's routine, and portions null h
   page,
   request,
 }) => {
+  const saved = await savedPlan();
   await connected(page, request, async (claude) => {
     const cook = await aCookToCome(claude);
     const more = cook.portions + 2;
@@ -121,7 +126,7 @@ test("portions set through Claude show in the day's routine, and portions null h
       expect(back.isError, back.text).toBe(false);
       expect(await portionsOf(claude, cook.date, cook.id)).toBe(cook.portions);
     } finally {
-      await cook.saved.putBack();
+      await saved.putBack();
     }
   });
 });
