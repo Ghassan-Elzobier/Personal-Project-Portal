@@ -25,6 +25,7 @@ import {
   setBatch,
   setBatchFineUntil,
   setStock,
+  editStock,
   tickShop,
   uncook,
   undoDelivery,
@@ -1277,6 +1278,8 @@ export function CupboardView({
     /** Past its date: no list, plan or cost counts it any more. */
     past: boolean;
     known: boolean;
+    /** Fresh food with some in: how it keeps now, for the Edit sheet. */
+    keeping: Keeps | null;
   }[];
 }) {
   const [filter, setFilter] = useState<"have" | "staples" | "all">("have");
@@ -1422,16 +1425,47 @@ function StapleToggle({ item, status }: { item: string; status: "have" | "low" |
   );
 }
 
-function StockForm({ row, onDone }: { row: { item: string; unit: Unit; qty: number }; onDone: () => void }) {
+/** How fresh food keeps now, dates as YYYY-MM-DD (keepingNow in keeping.ts). */
+type Keeps = {
+  frozen: boolean;
+  goodUntil: string;
+  /** The day food taken out of the freezer is good until: the FSA's 24 hours. */
+  defrosted: string;
+  latest: string;
+  today: string;
+  /** Raw meat or fish, whose use-by is a safety date. */
+  raw: boolean;
+};
+
+/**
+ * The Cupboard's Edit sheet: how much is left and, for fresh food, where it is: in
+ * the fridge good until a day, or in the freezer. Saving moves every pack to that.
+ */
+function StockForm({
+  row,
+  onDone,
+}: {
+  row: { item: string; unit: Unit; qty: number; keeping: Keeps | null };
+  onDone: () => void;
+}) {
   const [qty, setQty] = useState(String(Math.round(row.qty * 10) / 10));
+  const k = row.keeping;
+  const [frozen, setFrozen] = useState(k?.frozen ?? false);
+  const [until, setUntil] = useState(k?.goodUntil ?? "");
   const { pending, run } = useAction();
+  const changed = k !== null && (frozen !== k.frozen || (!frozen && until !== k.goodUntil));
   return (
     <form
       className="space-y-3"
       onSubmit={async (e) => {
         e.preventDefault();
         const ok = await run(
-          () => setStock([{ item: row.item, qty: Math.max(0, Number(qty) || 0) }], "set"),
+          () =>
+            editStock(
+              row.item,
+              Math.max(0, Number(qty) || 0),
+              changed ? (frozen ? { frozen: true } : { frozen: false, goodUntil: until }) : null,
+            ),
           "Updated.",
         );
         if (ok) onDone();
@@ -1446,6 +1480,55 @@ function StockForm({ row, onDone }: { row: { item: string; unit: Unit; qty: numb
           onChange={(e) => setQty(e.target.value)}
         />
       </label>
+      {k && (
+        <fieldset className="space-y-2">
+          <legend className="field-label">Where it is</legend>
+          <div className="flex gap-1 rounded-2xl bg-white/5 p-1" role="group" aria-label="Where it is">
+            {(
+              [
+                [false, "Fridge"],
+                [true, "Freezer"],
+              ] as const
+            ).map(([f, label]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={frozen === f}
+                onClick={() => {
+                  setFrozen(f);
+                  // Out of the freezer: good for the FSA's 24 hours once defrosted.
+                  if (!f && k.frozen) setUntil(k.defrosted);
+                }}
+                className={`min-h-10 flex-1 rounded-xl text-sm ${frozen === f ? "bg-fern font-semibold" : "text-muted"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {frozen ? (
+            <p className="text-xs text-muted">Frozen food keeps: no list or plan counts it as going off.</p>
+          ) : (
+            <label className="block">
+              <span className="field-label">Still fresh until</span>
+              <input
+                type="date"
+                className="field-input"
+                min={k.today}
+                max={k.latest}
+                value={until}
+                onChange={(e) => setUntil(e.target.value)}
+              />
+              <span className="mt-1 block text-xs text-muted">
+                {k.frozen
+                  ? "Once defrosted, the Food Standards Agency says eat it within 24 hours."
+                  : k.raw
+                    ? "Raw meat or fish: never past the use-by on its pack."
+                    : "Still good past its date? Pick the day it lasts until."}
+              </span>
+            </label>
+          )}
+        </fieldset>
+      )}
       <div className="flex gap-2">
         <button type="submit" disabled={pending} aria-busy={pending} className="btn-life">
           Save

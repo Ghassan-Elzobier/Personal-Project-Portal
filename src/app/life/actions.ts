@@ -3,6 +3,7 @@
 import { requireOwner } from "@/lib/auth/access";
 import type { Tag } from "@/lib/life/allergens";
 import type { PackUnit } from "@/lib/life/ingredients";
+import type { Keeping } from "@/lib/life/keeping";
 import type { Slot } from "@/lib/life/nutrition";
 import { isOtherSize, type OtherSize } from "@/lib/life/other-meal";
 import * as ops from "@/lib/portal/life";
@@ -142,6 +143,11 @@ export async function setStock(
 export async function freezePack(item: string, goodUntil: string, qty: number, undo = false) {
   await requireOwner();
   return ops.freezePack(item, goodUntil, qty, undo === true);
+}
+
+export async function editStock(item: string, qty: number, keeping: Keeping | null) {
+  await requireOwner();
+  return ops.editStock(item, qty, keeping);
 }
 
 export async function markStaple(item: string, status: "have" | "low" | "out") {
