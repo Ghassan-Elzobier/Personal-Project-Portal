@@ -7,6 +7,7 @@ import { estimate, plan } from "@/lib/life/gym/duration";
 import { consistency, e1rm, e1rmSeries, nextWorkout, project } from "@/lib/life/gym/progress";
 import { inLighterWeek, lighterWeekDue, planTarget } from "@/lib/life/gym/deload";
 import { demoFor } from "@/lib/life/gym/media";
+import { rampSets } from "@/lib/life/gym/ramp";
 import { loadLife } from "@/lib/life/load";
 import { loadToday } from "@/lib/money/load";
 import { pounds } from "@/lib/money/state";
@@ -90,7 +91,7 @@ export default async function GymPage({ searchParams }: { searchParams: Promise<
         target: t.sets,
         change: t.change,
         why: t.why,
-        ramp: p.ramp ?? [],
+        ramp: rampSets(p.ramp ?? [], t.sets[0]?.kg ?? null, ex),
         logged: s.sets
           .filter((x) => x.day === today && x.exercise === ex.key)
           .map((x) => ({ position: x.position, kg: x.kg, reps: x.reps ?? 0, rir: x.rir })),
