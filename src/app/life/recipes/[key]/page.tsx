@@ -13,6 +13,8 @@ import { recipeAmounts } from "@/lib/life/state";
 import { scaledSteps } from "@/lib/life/steps";
 import { Chip, ErrorNote } from "@/components/ui";
 import { dayLabel, LifeHeader, Steps } from "../../parts";
+import { setCookPortions } from "../../actions";
+import { ActionButton } from "../../kit";
 import { RateRecipe } from "./rate";
 
 export const dynamic = "force-dynamic";
@@ -130,11 +132,31 @@ export default async function RecipePage({
             </span>
           </div>
           {planned ? (
-            <p className={`text-xs ${changed ? "text-sand" : "text-muted"}`}>
-              {changed
-                ? `Changed from the ${planned.cook.portions} portions planned: these amounts no longer match your shopping list.`
-                : `The cook ${cookDay(planned.cook.date, s.today)}: ${planned.cook.portions} portions, sized to your target${(planned.cook.round ?? 1) > 1 ? " and a little bigger to finish the packs" : ""}. These are the amounts your shopping list bought.`}
-            </p>
+            <>
+              <p className={`text-xs ${changed ? "text-sand" : "text-muted"}`}>
+                {changed
+                  ? `Changed from the ${planned.cook.portions} portions planned: these amounts no longer match your shopping list.`
+                  : `The cook ${cookDay(planned.cook.date, s.today)}: ${planned.cook.portions} portions${planned.cook.set !== undefined ? ", as you set" : ""}, sized to your target${(planned.cook.round ?? 1) > 1 ? " and a little bigger to finish the packs" : ""}. These are the amounts your shopping list bought.`}
+              </p>
+              {!planned.done && changed && (
+                <ActionButton
+                  action={setCookPortions.bind(null, planned.start, planned.cook.id, portions)}
+                  done={`Planned ${portions} portions: later cooks and the shopping list follow.`}
+                  className="btn-soft w-full"
+                >
+                  Plan {portions} portions
+                </ActionButton>
+              )}
+              {!planned.done && !changed && planned.cook.set !== undefined && (
+                <ActionButton
+                  action={setCookPortions.bind(null, planned.start, planned.cook.id, null)}
+                  done="Sized for its meals again."
+                  className="card-action"
+                >
+                  Size it for its meals again
+                </ActionButton>
+              )}
+            </>
           ) : (
             <p className="text-xs text-muted">
               Sized to your {s.kcal.toLocaleString("en-GB")} kcal target: {Math.round(scale * 100)}% of the written

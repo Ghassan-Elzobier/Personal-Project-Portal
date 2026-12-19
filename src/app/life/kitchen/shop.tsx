@@ -121,9 +121,9 @@ export function ShopView({
     });
   const saved = ticks ?? NO_TICKS;
   // The switch is the phone's own; once the shop is delivered the phase ignores it.
-  const [inStore, setInStore] = useState(opensInStore(saved));
-  const show = shopControls(shopPhase({ trip: !!trip, ordered: !!ordered, delivered: !!delivered, inStore }));
-  const basketMode = show.basket;
+  // Until it is tapped it follows the ticks, the ones still waiting to send included,
+  // so a reload straight after a tick in store opens in store again.
+  const [chosen, setInStore] = useState<boolean | null>(null);
   const tripId = trip?.id ?? null;
   const send = useCallback(
     async (value: Ticks) => {
@@ -137,6 +137,12 @@ export function ShopView({
     [start, tripId],
   );
   const { ticks: basket, set: setBasket, waiting } = useTicks(`portal.ticks.${start}.${tripId ?? "week"}`, saved, send);
+  const fromTicks = opensInStore(basket);
+  // Once open in store it stays so, even when the last tick is undone.
+  if (chosen === null && fromTicks) setInStore(true);
+  const inStore = chosen ?? fromTicks;
+  const show = shopControls(shopPhase({ trip: !!trip, ordered: !!ordered, delivered: !!delivered, inStore }));
+  const basketMode = show.basket;
   // A line the server moved on comes back at once on "Found it", before the page catches up.
   const { buying, gone, covered, byAisle } = shopGroups(lines, aisles, notFound ?? [], basket.missing, next ?? null);
   const unpicked = buying.filter((l) => !l.product).length;
@@ -182,7 +188,7 @@ export function ShopView({
             </button>
           )}
           {show.shopInStore && (
-            <button type="button" onClick={() => setInStore((v) => !v)} className="btn-soft" aria-pressed={basketMode}>
+            <button type="button" onClick={() => setInStore(!inStore)} className="btn-soft" aria-pressed={basketMode}>
               {basketMode ? "Use the links" : "Shop in store"}
             </button>
           )}
