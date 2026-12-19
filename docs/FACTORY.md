@@ -161,6 +161,26 @@ A failed check on a pull request is investigated before you have to (`.github/wo
    per pull request, following `/debug`. It may not weaken, skip or re-record a test. The guard failing
    is never auto-fixed: that needs your label. Label a pull request `no-autofix` to keep it for yourself.
 
+**When main breaks.** Every pull request is tested merged into main, so a test that fails on main fails
+on all of them. From 10 to 17 December 2026 one database test that only passed before a fixed date held
+twelve pull requests: the fixer spent its tries on each and rightly left the test alone, and nothing said
+main was the problem. So CI also runs on main nightly, and the same triage watches main
+(`scripts/main-health.mjs`, `src/lib/ci/main-health.ts`):
+
+1. **CI fails on main:** a flake is rerun once. Otherwise one `main-broken` issue opens (or the open one
+   is added to) with what failed, and Claude opens a pull request that fixes it, twice at most. If the fix
+   changes a test that was wrong, the pull request says why and waits for your `approved-test-change`
+   label. Label the issue `no-autofix` to keep it for yourself.
+2. **A pull request fails only the way main does** (every test it fails, main fails too, by test name):
+   it gets one comment pointing at main, and the fixer leaves it alone. A pull request that also fails
+   something of its own is fixed as usual.
+3. **Main passes again:** the issue closes, and each pull request that failed only main's way is brought
+   up to date, since rerunning its old run would test the old main. On your `claude/` branches Claude
+   merges main in and pushes (a dispatched run of PR conflicts, twice at most per pull request);
+   Dependabot is asked to rebase its own, with your `OWNER_PR_TOKEN`, because it takes commands only
+   from a person; any other gets a comment asking you to press "Update branch".
+4. **R&D pauses on its schedule** while the issue is open. A run by hand still goes ahead.
+
 **When another pull request merges, the rest are checked for conflicts** (`.github/workflows/pr-conflicts.yml`).
 GitHub only shows a conflict on the pull request itself, so on every push to main the workflow looks at
 each open pull request, says which files now conflict, and on your own `claude/` branches has Claude merge
