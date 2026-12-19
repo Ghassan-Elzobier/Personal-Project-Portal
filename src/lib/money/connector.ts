@@ -4,13 +4,15 @@ import { now } from "../dates/clock";
 import { dateIn } from "../dates/week";
 import { err, ok, type Json, type Tool, type ToolResult } from "../mcp/tool";
 import { allocate } from "./allocate";
-import { budgetView, mondayOf, monthStart, parseBudget, savedNow } from "./budget";
-import { budgetData, foundBills, ongoingPlans, regularSummary, withOngoing } from "./ongoing";
+import { budgetView, savedNow } from "./budget";
+import { foundBills, ongoingPlans, regularSummary } from "./ongoing";
 import { affordCheck } from "./displaces";
 import { prompts } from "./prompts";
 import { weekSummary } from "./summary";
 import { FORECAST_DAYS, forecast, whatIf } from "./forecast";
 import { paydayMoves } from "./moves";
+import { readPlan } from "./load";
+import { planNumbers } from "./plan";
 import { nextDue } from "./recurring";
 import { LOANS, takeHome, type LoanPlan, type PensionKind } from "./takehome";
 import * as store from "./store";
@@ -39,10 +41,9 @@ const KIND = {
 async function summary() {
   const today = dateIn(now(), timeZone());
   // Read as the Money page reads it: the regular costs' cards from the budget before they're counted.
-  const read = parseBudget(await store.readBudget(monthStart(today), mondayOf(today)));
-  const data = withOngoing(read, today);
+  const { read, data } = await readPlan(today);
   const cards = ongoingPlans(read, today);
-  const view = budgetView(data, today);
+  const { view } = planNumbers(data, today);
   const plan = allocate(data, view.payday);
   return {
     today,
@@ -132,7 +133,7 @@ async function summary() {
 /** The budget read with today's date, for the forecast tools. */
 async function budgetNow() {
   const today = dateIn(now(), timeZone());
-  return { today, data: budgetData(await store.readBudget(monthStart(today), mondayOf(today)), today) };
+  return { today, data: (await readPlan(today)).data };
 }
 
 const DATE = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" };
@@ -405,7 +406,7 @@ export const MONEY_TOOLS: Tool[] = [
     run: (args, { base }) =>
       attempt(async () => {
         const today = dateIn(now(), timeZone());
-        const data = budgetData(await store.readBudget(monthStart(today), mondayOf(today)), today);
+        const { data } = await readPlan(today);
         const saves = typeof args.saves_per_week_pence === "number" ? args.saves_per_week_pence : 0;
         const pence = Number(args.pence);
         return ok({ ...affordCheck(data, today, pence, saves), page: `${base}/life/money` });
