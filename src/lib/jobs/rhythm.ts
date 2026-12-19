@@ -71,3 +71,43 @@ export function rhythmLine(rhythm: Rhythm): string {
   const close = rhythm.close === 1 ? "1 of them a close fit" : `${rhythm.close} of them close fits`;
   return `${rhythm.sent} sent in ${span}, ${close}, ${rhythm.interviews} now at interview or offer.`;
 }
+
+export type AimRow = {
+  key: "close" | "one_gap" | "stretch";
+  label: string;
+  sent: number;
+  /** Of those, how many reached interview, ever, even if the role ended later. */
+  interviewed: number;
+};
+
+type Aimed = Sent & { interviewed?: boolean };
+
+const AIM_GROUPS: { key: AimRow["key"]; label: string; bands: Band[] }[] = [
+  { key: "close", label: "Close fits", bands: ["ready", "by_date"] },
+  { key: "one_gap", label: "One gap", bands: ["one_gap"] },
+  { key: "stretch", label: "Stretch or too little to judge", bands: ["stretch", "unread"] },
+];
+
+/**
+ * What came of the applications sent in the same weeks as `searchRhythm`, one row per
+ * fit group: how many were sent and how many reached interview. Search quality, and
+ * looking back at how it went, predicts interviews and offers (van Hooft et al., 2013
+ * and 2021). Counts only, so a handful of roles never reads as a rate. Bands are
+ * today's reading, as in the rhythm.
+ */
+export function aimRows(roles: Aimed[], today: string, weeks = 8): AimRow[] {
+  const thisWeek = addDays(today, -weekdayIndex(today));
+  const from = addDays(thisWeek, (1 - weeks) * 7);
+  const until = addDays(thisWeek, 7);
+  const rows = AIM_GROUPS.map(({ key, label }) => ({ key, label, sent: 0, interviewed: 0 }));
+  for (const role of roles) {
+    const on = role.applied_on?.slice(0, 10);
+    if (!on || on < from || on >= until) continue;
+    const at = AIM_GROUPS.findIndex((g) => g.bands.includes(role.fit.band));
+    const row = rows[at];
+    if (!row) continue;
+    row.sent += 1;
+    if (role.interviewed || role.stage === "interview" || role.stage === "offer") row.interviewed += 1;
+  }
+  return rows;
+}

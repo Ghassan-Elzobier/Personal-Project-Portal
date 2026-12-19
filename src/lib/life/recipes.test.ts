@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { RECIPES } from "./recipes.ts";
 import { INGREDIENTS } from "./ingredients.ts";
 import { portionMacros, verdict } from "./nutrition.ts";
-import { GROUPS, type FoodRules } from "./allergens.ts";
+import { GROUPS, type FoodRules, type Tag } from "./allergens.ts";
 
 // The hardest common restrictions to cook around, which the library is written to
 // avoid: nuts, all legumes, egg except baked, in batter, coatings or pasta, and the
@@ -29,9 +29,14 @@ test("recipe keys are unique", () => {
   assert.equal(new Set(RECIPES.map((r) => r.key)).size, RECIPES.length);
 });
 
+// Recipes the owner asked for with nuts in on purpose: they pass the strict rules
+// with only their nut tags allowed, and stay hidden for anyone who avoids them.
+const WITH_NUTS: Record<string, Tag[]> = { "pesto-chicken": ["tree-nut", "pine-nut"] };
+
 test("every recipe passes the strict rules the library is written for", () => {
   for (const r of RECIPES) {
-    const v = verdict(r, strict);
+    const allowed = WITH_NUTS[r.key] ?? [];
+    const v = verdict(r, { ...strict, rules: strict.rules.filter((rule) => !allowed.includes(rule.tag)) });
     assert.ok(v.ok, `${r.key}: ${v.blocked.map((b) => b.why).join("; ")}`);
     assert.deepEqual(v.disliked, [], r.key);
   }

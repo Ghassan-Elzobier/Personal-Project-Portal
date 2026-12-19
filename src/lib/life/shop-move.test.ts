@@ -121,7 +121,7 @@ test("moved past the week's last evening, a dish stays and is said, early on the
   const m = moved(plan, "trip-wed", { date: SAT, start: at(21, 45) });
   assert.equal(m.plan.cooks[2].date, WED);
   assert.equal(m.plan.cooks[3].date, FRI);
-  assert.deepEqual(m.early, ["Creamy Tuscan chicken pasta", "Nut-free pesto chicken pasta"]);
+  assert.deepEqual(m.early, ["Creamy Tuscan chicken pasta", "Pesto chicken pasta"]);
   assert.match(moveSaid(m, { date: SAT, start: at(21, 45) }, MON), /still needs it first: move that in the Kitchen\.$/);
 });
 
