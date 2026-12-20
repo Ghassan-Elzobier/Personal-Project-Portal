@@ -38,6 +38,13 @@ export async function storeCards(cards: ReturnType<typeof cardRows>, upto: numbe
   return Number(data ?? 0);
 }
 
+/** Settles the open cards with these dedupe keys, whose reason has passed. Only a run's job key may. */
+export async function settleCards(dedupes: readonly string[]): Promise<number> {
+  const { data, error } = await anonClient().rpc("compass_settle_cards", { p_dedupes: [...dedupes] });
+  if (error) fail("compass_settle_cards", error);
+  return Number(data ?? 0);
+}
+
 /** This month's spend on the composer, in US dollars: as the owner, or inside a run as the job (read-only). */
 export async function readSpend(month: string): Promise<number> {
   const { data, error } = await (await createClient()).rpc("compass_spend_month", { p_month: month });

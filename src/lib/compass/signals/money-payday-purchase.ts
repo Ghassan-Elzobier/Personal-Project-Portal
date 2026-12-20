@@ -20,6 +20,7 @@ export const moneyPaydayPurchase: Signal = {
   kind: "review",
   cooldownDays: 3,
   action: "open",
+  reads: ["money"],
   propose: ({ today, money }) => {
     if (!money) return null;
     const { data } = money;

@@ -28,6 +28,7 @@ export const labPmppPredict: Signal = {
   kind: "question",
   cooldownDays: 3,
   action: "open",
+  reads: ["lab"],
   propose: ({ today, lab }) => {
     const since = addDays(today, -RECENT_DAYS);
     const recent = (lab ?? [])

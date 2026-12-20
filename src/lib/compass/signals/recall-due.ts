@@ -10,6 +10,8 @@ export const recallDue: Signal = {
   kind: "notify",
   cooldownDays: 1,
   action: "open",
+  // The due count is 0 when the study snapshot failed to read, and lab is null then too.
+  reads: ["attention", "lab"],
   propose: ({ today, attention }) => {
     const n = attention?.reviewsDue ?? 0;
     if (n <= 0) return null;
