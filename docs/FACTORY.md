@@ -147,6 +147,15 @@ files one `no-autofix` issue, "The portal is not loading", with check names and
 status codes only, and closes it once the site loads again
 (`src/lib/errors/site-health.ts`). It never signs in and reads no data.
 
+**When Compass stops getting in.** A scheduled Compass run turned away (a key
+that no longer matches `CRON_SECRET`, the daily cap), a refused secret or a cron
+Vercel never delivered records no error: the cards just stop. Every run that gets
+in opens a window (`portal.compass_job_windows`), so each triage run also reads the
+newest one. When none has opened for 12 hours while a Compass key is registered
+(above the overnight gap in `vercel.json`), it files one `no-autofix` issue,
+"Compass has stopped running", with the quiet hours only, and closes it once a run
+gets in again (`src/lib/errors/compass-health.ts`).
+
 ## When CI fails, something looks into it
 
 A failed check on a pull request is investigated before you have to (`.github/workflows/ci-triage.yml`,
