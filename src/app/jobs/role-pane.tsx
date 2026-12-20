@@ -219,12 +219,23 @@ function DetailsForm({ role, onDone }: { role: RoleView; onDone: () => void }) {
   );
 }
 
+/** Steps on to the next role new to you, so a batch is sorted without going back to the list. */
+function NextNewRole({ next }: { next: { href: string; left: number } | null }) {
+  if (!next) return <p className="text-sm text-muted">No more new roles</p>;
+  return (
+    <Link href={next.href} scroll={false} prefetch={false} className="btn-ghost min-h-11 px-4 py-1.5 text-sm">
+      Next new role, {next.left} left
+    </Link>
+  );
+}
+
 /** One role: how you match it, what you decided and what is next. Every change saves itself. */
 export function RolePane({
   role,
   body,
   events,
   closeHref,
+  nextNew,
   loadError,
   pay = [],
   today,
@@ -237,6 +248,11 @@ export function RolePane({
   body: string;
   events: { stage: string; created_at: string }[];
   closeHref: string;
+  /**
+   * While the role is still to be decided: the next role new to you and how many are
+   * left besides this one, or null once none are. Undefined for a role already under way.
+   */
+  nextNew?: { href: string; left: number } | null;
   loadError: string | null;
 }) {
   const router = useRouter();
@@ -384,6 +400,7 @@ export function RolePane({
               ))}
             </div>
           </fieldset>
+          {nextNew !== undefined && <NextNewRole next={nextNew} />}
 
           <label className="block text-sm">
             <span className="mb-1 block font-semibold">Stage</span>
