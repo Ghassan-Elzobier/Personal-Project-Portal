@@ -139,3 +139,19 @@ export function postedLabel(postedOn: string | null, today: string): string | nu
   const days = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${postedOn}T12:00:00Z`)) / 86_400_000);
   return days === 0 ? "Posted today" : days === 1 ? "Posted yesterday" : `Posted ${days} days ago`;
 }
+
+type Triage = { gid: string; fresh: boolean; visible: boolean };
+
+/**
+ * The next role still new to you after the one open, for sorting a batch without going
+ * back to the list: the roles the hub counts as new (fresh and visible), in the board's
+ * order (closest first), wrapping round to the first. `left` is how many new roles there
+ * are besides the open one, so it matches the hub's count once the open one is marked.
+ * Null when no other role is new.
+ */
+export function nextFresh<T extends Triage>(roles: T[], currentGid: string): { role: T; left: number } | null {
+  const at = roles.findIndex((r) => r.gid === currentGid);
+  const ordered = at < 0 ? roles : [...roles.slice(at + 1), ...roles.slice(0, at)];
+  const others = ordered.filter((r) => r.fresh && r.visible && r.gid !== currentGid);
+  return others.length ? { role: others[0], left: others.length } : null;
+}
