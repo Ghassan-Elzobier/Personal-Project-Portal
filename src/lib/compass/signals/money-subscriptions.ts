@@ -22,6 +22,7 @@ export const moneySubscriptions: Signal = {
   kind: "review",
   cooldownDays: 7,
   action: "open",
+  reads: ["money"],
   propose: ({ today, money }) => {
     if (!money) return null;
     const { data, view, forecast, alerts } = money;

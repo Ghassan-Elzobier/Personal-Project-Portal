@@ -14,6 +14,7 @@ export const studyMissed: Signal = {
   kind: "question",
   cooldownDays: 1,
   action: "schedule.move-block",
+  reads: ["study"],
   propose: ({ today, now, study }) => {
     if (!study) return null;
     const day = yourDay(today, study.blocks, null, now, study.kept);

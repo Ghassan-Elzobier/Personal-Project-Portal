@@ -24,6 +24,7 @@ export const studyGymOverload: Signal = {
   kind: "question",
   cooldownDays: 2,
   action: "schedule.move-block",
+  reads: ["study"],
   propose: ({ today, now, study }) => {
     if (!study) return null;
     const { blocks } = study;

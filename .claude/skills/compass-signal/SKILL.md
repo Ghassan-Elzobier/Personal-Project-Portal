@@ -33,6 +33,10 @@ relaxed tone; at most 3 cards a run; Money read-only. Then follow `/ship`.
    - `text` and `why`: short, plain and kind, with every number formatted in code from
      the snapshot. One easy next step, phrased as an offer ("Cook it tonight?"). No
      streaks, scores, guilt, urgency or exclamation marks.
+   - `reads`: the snapshot parts `propose` needs (`["study"]`). With them, a run settles
+     the signal's open card once it no longer proposes it (done from another page),
+     but only when every part was read. Leave it out when a needed part can be missing
+     without being null (as `job-next-step`'s roles inside `attention`).
    - The space it belongs to (Work or Life). Food cards are checked against the food
      rules in code; study cards never rate or answer a recall card.
    No clock reads (`new Date()`): "today" comes in with the snapshot.
