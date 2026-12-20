@@ -12,7 +12,8 @@ import { lifeToday, loadLife } from "../life/load";
 import type { Slot } from "../life/nutrition";
 import { isOtherSize } from "../life/other-meal";
 import * as ops from "../portal/life";
-import { recipe } from "../life/recipes";
+import { findRecipes } from "../life/menu";
+import { CUISINES, recipe, type Cuisine, type Meal } from "../life/recipes";
 import { money } from "../life/shopping";
 import { cookBatches, freshTrips, isReturning, routineFor, shopsOn, viewOn, type LifeState } from "../life/state";
 
@@ -746,7 +747,45 @@ export const LIFE_TOOLS: Tool[] = [
       });
     },
   },
+  {
+    name: "find_recipes",
+    title: "Find recipes that suit the owner",
+    description:
+      "Search the portal's recipes for a dish to suggest, already checked against the owner's food rules: only recipes on their menu come back, never one their rules block, they dislike or they hid. Filter by meal, cuisine, max_minutes (total time) and uses (words matched against ingredient names, such as \"chicken\"). Each has kcal and protein_g per portion, total_min, whether it freezes, its stars, favourite, check_labels (ingredients whose label to check before buying) and page. Favourites and the best rated come first. hidden_count is how many matched but are off the menu.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        meal: { type: "string", enum: ["main", "breakfast", "shake"] },
+        cuisine: { type: "string", enum: [...CUISINES] },
+        max_minutes: { type: "integer", minimum: 1, maximum: 600, description: "Most minutes from start to eating." },
+        uses: {
+          type: "string",
+          maxLength: 60,
+          description: 'A few words matched against ingredient names, such as "chicken".',
+        },
+        limit: { type: "integer", minimum: 1, maximum: 20, description: "How many to return; 8 if left out." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(args, { base }) {
+      const loaded = await loadLife();
+      if (loaded.error !== undefined) return err(loaded.error);
+      const s = loaded.state;
+      const found = findRecipes(s.profile, s.ratings, {
+        meal: args.meal as Meal | undefined,
+        cuisine: args.cuisine as Cuisine | undefined,
+        maxMinutes: typeof args.max_minutes === "number" ? args.max_minutes : undefined,
+        uses: typeof args.uses === "string" ? args.uses : undefined,
+        limit: typeof args.limit === "number" ? args.limit : undefined,
+      });
+      return ok({
+        recipes: found.recipes.map((r) => ({ ...r, page: `${base}/life/recipes/${r.key}` })),
+        hidden_count: found.hidden_count,
+      });
+    },
+  },
 ];
 
 export const LIFE_INSTRUCTIONS =
-  "Meals, cooking, the gym and weight are the Life space: call get_life_day first, then log with log_weight, log_meal and log_gym_set. When the owner says they are done at the gym, call finish_gym_session after the last set, or tomorrow offers the same workout again. When they say they cooked a planned meal, call log_cook with its cook_id from get_life_day, so the fridge and the cupboard stay right. When a cook or a shop won't happen when planned, move it within its meal week with move_cook or move_shop; when the owner wants a cook to make more or fewer portions, set_cook_portions sets them and later cooks follow; when the owner has food in already and a cook isn't needed, skip_cook takes it off, and a shop left with nothing to buy drops off. A meal cooked fresh goes back to the batch plan with back_to_batch_plan. For shopping, what to eat up, or what is left in the kitchen to plan around, call get_kitchen. When the owner says food in the fridge is still fine past its eat_by, say the Food Standards Agency's advice once, then set_still_fine records it. Life never goes on tasks: personal to-dos and deadlines are the Life to-dos (add_life_todo, list_life_todos). The owner's food rules (allergies with their nuance) live in the portal; only suggest food from its recipes, and say if something might not suit them.";
+  "Meals, cooking, the gym and weight are the Life space: call get_life_day first, then log with log_weight, log_meal and log_gym_set. When the owner says they are done at the gym, call finish_gym_session after the last set, or tomorrow offers the same workout again. When they say they cooked a planned meal, call log_cook with its cook_id from get_life_day, so the fridge and the cupboard stay right. When a cook or a shop won't happen when planned, move it within its meal week with move_cook or move_shop; when the owner wants a cook to make more or fewer portions, set_cook_portions sets them and later cooks follow; when the owner has food in already and a cook isn't needed, skip_cook takes it off, and a shop left with nothing to buy drops off. A meal cooked fresh goes back to the batch plan with back_to_batch_plan. For shopping, what to eat up, or what is left in the kitchen to plan around, call get_kitchen. When the owner says food in the fridge is still fine past its eat_by, say the Food Standards Agency's advice once, then set_still_fine records it. Life never goes on tasks: personal to-dos and deadlines are the Life to-dos (add_life_todo, list_life_todos). The owner's food rules (allergies with their nuance) live in the portal; only suggest food from its recipes, and say if something might not suit them. To suggest a dish, call find_recipes; suggest only what it returns, and name any label it says to check.";
