@@ -76,7 +76,7 @@ jobs:
             .claude/commands/review-pr.md
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Work out what to review (no AI)
@@ -94,7 +94,7 @@ jobs:
         id: claude
         # Skipped when this commit already has its review (the job was run again).
         if: steps.brief.outputs.needed == 'true'
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         env:
           # The owner's claude.ai connectors (the Portal's own data among them) never load here.
           ENABLE_CLAUDEAI_MCP_SERVERS: "false"
@@ -147,7 +147,7 @@ jobs:
             .claude/commands/review-pr.md
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Check the answer and post the review (no AI)
