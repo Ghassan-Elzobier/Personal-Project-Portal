@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Roadmap, RoadmapPhase, RoadmapUnit } from "@/lib/study/load";
 import type { Pace } from "@/lib/study/pace";
 import { CUDA_TO_VULKAN, TOOLS } from "@/lib/study/roadmap";
+import { Fold } from "@/components/ui";
 import { LoadAllButton, RoadmapPaceForm } from "./plan-controls";
 
 export function RoadmapTab({ roadmap, active }: { roadmap: Roadmap; active: boolean }) {
@@ -96,8 +97,7 @@ export function RoadmapView({
         ))}
       </div>
 
-      <details className="card text-sm">
-        <summary className="cursor-pointer font-semibold">Where things run</summary>
+      <Fold className="card" title={<span className="font-semibold">Where things run</span>}>
         <dl className="mt-3 space-y-3 text-body">
           {TOOLS.map((t) => (
             <div key={t.name}>
@@ -108,10 +108,9 @@ export function RoadmapView({
             </div>
           ))}
         </dl>
-      </details>
+      </Fold>
 
-      <details className="card text-sm">
-        <summary className="cursor-pointer font-semibold">CUDA to Vulkan</summary>
+      <Fold className="card" title={<span className="font-semibold">CUDA to Vulkan</span>}>
         <p className="mt-3 text-body">
           What each thing in the book becomes when you port a kernel to a compute shader.
         </p>
@@ -141,7 +140,7 @@ export function RoadmapView({
             </tbody>
           </table>
         </div>
-      </details>
+      </Fold>
     </>
   );
 }
@@ -214,10 +213,7 @@ function PhaseCard({
         )}
 
         {p.links.length > 0 && (
-          <details>
-            <summary className="cursor-pointer text-sm font-semibold hover:text-white">
-              How they connect <span className="font-normal text-muted tabular-nums">{p.links.length}</span>
-            </summary>
+          <Fold title={<span className="font-semibold">How they connect</span>} meta={p.links.length}>
             <ul className="mt-2 max-w-3xl space-y-2 text-sm text-body">
               {p.links.map((l) => (
                 <li key={`${l.a} ${l.b}`}>
@@ -228,7 +224,7 @@ function PhaseCard({
                 </li>
               ))}
             </ul>
-          </details>
+          </Fold>
         )}
       </div>
     </details>
