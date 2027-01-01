@@ -5,7 +5,8 @@
 // fix. .github/workflows/error-triage.yml runs it every 30 minutes; the decisions
 // themselves are in src/lib/errors/issue.ts, with tests beside them. It also
 // watches the scheduled bank sync, which fails without recording an error when
-// the cron never reaches it (src/lib/errors/sync-health.ts), and loads the live
+// the cron never reaches it (src/lib/errors/sync-health.ts), the scheduled Compass
+// runs, which stop the same way (src/lib/errors/compass-health.ts), and loads the live
 // site signed out when PORTAL_URL is set (src/lib/errors/site-health.ts).
 //
 //   node --experimental-strip-types --no-warnings scripts/error-triage.mjs [--local] [--dry-run]
@@ -38,6 +39,15 @@ import {
   syncHealthFrom,
   syncIssueBody,
 } from "../src/lib/errors/sync-health.ts";
+import {
+  COMPASS_HEALTH_QUERY,
+  COMPASS_MARKER,
+  COMPASS_TITLE,
+  compassClosedComment,
+  compassHealthFrom,
+  compassIssueBody,
+  decideCompass,
+} from "../src/lib/errors/compass-health.ts";
 import {
   SITE_CLOSED_COMMENT,
   SITE_MARKER,
@@ -284,6 +294,46 @@ try {
   checkBankSync();
 } catch (error) {
   console.log(`::warning::Bank sync check failed: ${error instanceof Error ? error.message : error}`);
+}
+
+/** Files, keeps or closes the issue that says the scheduled Compass runs have stopped getting in. */
+function checkCompass() {
+  const health = compassHealthFrom(sql(COMPASS_HEALTH_QUERY)[0]);
+  const now = new Date();
+  const number = openIssueWith(COMPASS_MARKER);
+  const action = decideCompass(health, now, number !== null);
+  console.log(`${dryRun ? "[dry run] " : ""}compass: ${action}${number ? ` #${number}` : ""}`);
+  if (dryRun) {
+    if (action === "file" || action === "update") console.log(compassIssueBody(health, now));
+    return;
+  }
+  if (action === "file") {
+    for (const [name, color, description] of LABELS) {
+      gh(["label", "create", name, "--repo", repo, "--color", color, "--description", description]);
+    }
+    // Not handed to Claude: a key to register or a cron to switch on is a setting, not a bug in the code.
+    ghOrFail(
+      ["issue", "create", "--repo", repo, "--title", COMPASS_TITLE, "--body-file", "-"].concat([
+        "--label",
+        "bug",
+        "--label",
+        "error-report",
+        "--label",
+        NO_AUTOFIX,
+      ]),
+      compassIssueBody(health, now),
+    );
+  } else if (action === "update") {
+    ghOrFail(["issue", "edit", String(number), "--repo", repo, "--body-file", "-"], compassIssueBody(health, now));
+  } else if (action === "close") {
+    ghOrFail(["issue", "close", String(number), "--repo", repo, "--comment", compassClosedComment(health)]);
+  }
+}
+
+try {
+  checkCompass();
+} catch (error) {
+  console.log(`::warning::Compass check failed: ${error instanceof Error ? error.message : error}`);
 }
 
 const SITE_TRIES = 3;
