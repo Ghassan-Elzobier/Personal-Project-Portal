@@ -22,6 +22,7 @@ export const moneyLook: Signal = {
   kind: "review",
   cooldownDays: 1,
   action: "open",
+  reads: ["money"],
   propose: ({ today, money }) => {
     if (!money) return null;
     const [p] = prompts(money.data, money.view, money.forecast, money.alerts, today);

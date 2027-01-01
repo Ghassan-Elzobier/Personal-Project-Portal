@@ -12,6 +12,8 @@ export const jobNextStep: Signal = {
   kind: "notify",
   cooldownDays: 2,
   action: "open",
+  // No reads, so its cards are never settled: the roles sit inside attention and are
+  // null on their own when the job board can't be read.
   propose: ({ today, attention }) => {
     const due = (attention?.jobs?.actions ?? [])
       .filter((a): a is typeof a & { next_action_on: string } => Boolean(a.next_action_on && a.next_action_on <= today))

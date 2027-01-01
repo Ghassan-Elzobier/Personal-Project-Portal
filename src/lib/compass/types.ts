@@ -104,6 +104,13 @@ export type Signal = {
   /** Days after a card from this signal before it may speak again. */
   cooldownDays: number;
   action: CardAction;
+  /**
+   * The snapshot parts `propose` needs. A card from a signal that lists them may be
+   * settled (settleable in collect.ts) when the signal, asked again with all of them
+   * read, no longer proposes it. Without them its cards are never settled: a part
+   * missing because its read failed must not close a card.
+   */
+  reads?: readonly (keyof Snapshot)[];
   /** At most one card from today's snapshot. Pure: no clock, no reads. */
   propose: (s: Snapshot) => Proposal | null;
 };
@@ -129,6 +136,6 @@ export type KnownCard = {
   dedupe: string;
   /** The day it was made, in the portal's time zone. */
   createdOn: string;
-  /** Still listed: not acted on, dismissed, snoozed or expired. */
+  /** Still listed: not acted on, dismissed, snoozed, settled or expired. */
   open: boolean;
 };

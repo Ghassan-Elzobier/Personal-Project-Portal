@@ -17,6 +17,7 @@ export const foodUseToday: Signal = {
   kind: "notify",
   cooldownDays: 1,
   action: "open",
+  reads: ["leftovers", "food"],
   propose: ({ today, leftovers, food }) => {
     if (!food) return null;
     const recipes = new Map(food.recipes.map((r) => [r.key, r]));

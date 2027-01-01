@@ -11,6 +11,8 @@ export type SignalCounts = {
   snoozed: number;
   dismissed: number;
   lessLikeThis: number;
+  /** Closed by a run because their reason had passed: done another way, not ignored. */
+  settled: number;
   reasons: { notUseful: number; wrong: number; badTiming: number; other: number };
 };
 
@@ -49,6 +51,7 @@ export function parseMetrics(raw: unknown): CompassMetrics | null {
         snoozed: count(s.snoozed),
         dismissed: count(s.dismissed),
         lessLikeThis: count(s.less_like_this),
+        settled: count(s.settled),
         reasons: {
           notUseful: count(r.not_useful),
           wrong: count(r.wrong),
@@ -81,10 +84,26 @@ export function totals(m: CompassMetrics): Pick<SignalCounts, "shown" | "acted" 
   return { shown: sum("shown"), acted: sum("acted"), dismissed: sum("dismissed"), lessLikeThis: sum("lessLikeThis") };
 }
 
-/** Signals acted on under 15% of the time over four weeks, with enough cards to say so. */
+/**
+ * Signals acted on under 15% of the time over four weeks, with enough cards to say so.
+ * A settled card was done another way, so it is left out of the cards shown.
+ */
 export function retireCandidates(m: CompassMetrics): SignalCounts[] {
   if (m.days < METRICS_DAYS) return [];
-  return m.signals.filter((s) => s.shown >= RETIRE_MIN_SHOWN && rates(s).acted < RETIRE_BELOW);
+  return m.signals
+    .map((s) => ({ s, left: { ...s, shown: Math.max(0, s.shown - s.settled) } }))
+    .filter(({ left }) => left.shown >= RETIRE_MIN_SHOWN && rates(left).acted < RETIRE_BELOW)
+    .map(({ s }) => s);
+}
+
+/** One line on the cards settled, by signal; null when none was. */
+export function settledLine(m: CompassMetrics): string | null {
+  const some = m.signals.filter((s) => s.settled > 0);
+  if (some.length === 0) return null;
+  return (
+    `Settled (closed by a run once their signal no longer saw a reason for them, as when done from another page; ` +
+    `left out of the retire rule): ${some.map((s) => `\`${s.signalId}\` ${s.settled} of ${s.shown}`).join(", ")}.`
+  );
 }
 
 /** What the brief and the metrics say when the counts are not connected or could not be read. */
@@ -121,6 +140,7 @@ export function compassReport(m: CompassMetrics | null, problem?: string): strin
   if (!m) return [head, problem ?? NOT_CONNECTED];
   const all = totals(m);
   const retire = retireCandidates(m);
+  const settled = settledLine(m);
   return [
     head,
     `Over ${m.days} days: ${all.shown} cards, acceptance ${percent(all.acted, all.shown)}, ` +
@@ -130,6 +150,7 @@ export function compassReport(m: CompassMetrics | null, problem?: string): strin
         `- ${s.signalId}: ${s.shown} shown, acceptance ${percent(s.acted, s.shown)}, ` +
         `dismissed ${percent(s.dismissed + s.lessLikeThis, s.shown)}`,
     ),
+    ...(settled ? [settled] : []),
     retire.length
       ? `To retire (acted on under ${RETIRE_BELOW * 100}% over four weeks): ${retire.map((s) => s.signalId).join(", ")}.`
       : `No signal is acted on under ${RETIRE_BELOW * 100}% over four weeks.`,
@@ -138,12 +159,14 @@ export function compassReport(m: CompassMetrics | null, problem?: string): strin
 
 /** The brief's section on the `compass` focus. */
 export function briefSection(m: CompassMetrics | null, problem?: string): string[] {
+  const settled = m && settledLine(m);
   return [
     "## Compass's counts",
     "",
     ...(m
       ? [
           ...metricsTable(m),
+          ...(settled ? ["", settled] : []),
           "",
           "These are counts only, by design: R&D never sees card text, reasons in the owner's words or times. " +
             "Reason from the signals' code and these numbers, and never ask for more.",

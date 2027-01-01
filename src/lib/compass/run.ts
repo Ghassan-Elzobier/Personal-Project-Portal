@@ -6,7 +6,7 @@ import { askClaudeUsage, claudeReady } from "../ai/claude";
 import { keyHash } from "../money/keys";
 import { runAsCompassJob } from "../supabase/job";
 import type { JobRefusal } from "../supabase/job-window";
-import { cardRoom, collectCandidates, inQuietHours } from "./collect";
+import { cardRoom, collectCandidates, inQuietHours, settleable, withSettled } from "./collect";
 import { composeCards, type Composed } from "./compose";
 import { loadSnapshot } from "./load";
 import { memoryNotes, parseRemembered } from "./memory";
@@ -22,6 +22,7 @@ import {
   readSpend,
   recordSpend,
   registerJobKey,
+  settleCards,
   storeCards,
 } from "./store";
 
@@ -32,7 +33,9 @@ import {
 // within the month's spend cap; without a key, over the cap or on any failure, the
 // code's own cards), and store them. The owner's watches (watches.ts) are checked first
 // and their cards outrank the composer's; Compass's memory (memory.ts) is given to the
-// composer as notes. Called twice in the same hour, it stores nothing new: the cards
+// composer as notes. Before any of that, the open cards whose signal no longer proposes
+// them are settled (settleable in collect.ts): done another way, they close and free
+// their slots. Called twice in the same hour, it stores nothing new: the cards
 // it made are known by then, and their dedupe keys are skipped by the database. Of the
 // cards it stores, a bill going out or food best eaten today is pushed to the owner's
 // phone when they turned push on (push.ts, push-send.ts).
@@ -44,6 +47,8 @@ export type RunResult =
       reason: Slot | "events";
       cards: number;
       stored: number;
+      /** Open cards closed because their reason had passed. */
+      settled: number;
       pushed: number;
       by: Composed["by"];
       why?: Composed["why"];
@@ -62,13 +67,24 @@ export async function runCompass(cronSecret: string): Promise<RunResult> {
       });
       // Refused: the owner has not registered this deployment's key yet.
       if (read === null) return { ran: false, code: "NOT_REGISTERED" };
-      const { known, events } = parseRunRead(read, tz);
+      const { known: before, events } = parseRunRead(read, tz);
       const reason = runReason(zonedParts(at, tz).minutes, events);
       if (!reason) return { ran: false, code: "NOT_NOW" };
 
       // Memory is a help, not a need: a run without it goes on as before.
       const memory = await readMemory(date).catch(() => null);
       const snapshot = await loadSnapshot();
+      // Cards whose reason has passed (done from another page) close first, freeing
+      // their slots for this run. It never throws: on failure the run goes on as before.
+      const due = settleable(snapshot, before);
+      const settled =
+        due.length > 0
+          ? await settleCards(due).then(
+              () => due,
+              () => [],
+            )
+          : [];
+      const known = withSettled(before, settled);
       const month = monthOf(date);
       const room = cardRoom(known);
       // The owner's watches outrank every model idea: their cards take room first.
@@ -94,7 +110,16 @@ export async function runCompass(cronSecret: string): Promise<RunResult> {
       // The urgent new ones also reach the owner's phone, when push is on (push.ts). It
       // never throws: the cards are in the inbox already.
       const pushed = stored > 0 ? await pushCards({ cronSecret, cards, known, date, now: snapshot.now }) : 0;
-      return { ran: true, reason, cards: cards.length, stored, pushed, by, ...(why ? { why } : {}) };
+      return {
+        ran: true,
+        reason,
+        cards: cards.length,
+        stored,
+        settled: settled.length,
+        pushed,
+        by,
+        ...(why ? { why } : {}),
+      };
     },
     (code): RunResult => ({ ran: false, code }),
   );

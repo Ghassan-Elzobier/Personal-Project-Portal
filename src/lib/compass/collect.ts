@@ -34,6 +34,39 @@ function cooling(signal: Signal, known: KnownCard[], today: string): boolean {
   return known.some((k) => k.signalId === signal.id && k.createdOn > since);
 }
 
+/**
+ * The open cards whose reason has passed: asked again on the fresh snapshot, ignoring
+ * cooldowns, their signal no longer proposes them (nothing, or another subject). Only
+ * a signal in `signals` that lists its `reads`, with every one of them read, settles a
+ * card, so a failed read never closes one; watches, ideas and the composer's cross
+ * cards are never settled. Nothing is done for the owner: Compass only notices.
+ */
+export function settleable(
+  snapshot: Snapshot,
+  known: readonly KnownCard[],
+  signals: readonly Signal[] = SIGNALS,
+): string[] {
+  const byId = new Map(signals.map((s) => [s.id, s]));
+  const asked = new Map<string, string | null>();
+  const settled: string[] = [];
+  for (const k of known) {
+    const signal = byId.get(k.signalId);
+    if (!k.open || !signal?.reads || signal.reads.some((part) => snapshot[part] == null)) continue;
+    if (!asked.has(signal.id)) {
+      const p = signal.propose(snapshot);
+      asked.set(signal.id, p ? dedupeKey(signal.id, p.subject) : null);
+    }
+    if (asked.get(signal.id) !== k.dedupe) settled.push(k.dedupe);
+  }
+  return settled;
+}
+
+/** The known cards with these settled: no longer open, so their slots are free. */
+export function withSettled(known: readonly KnownCard[], settled: readonly string[]): KnownCard[] {
+  const gone = new Set(settled);
+  return known.map((k) => (k.open && gone.has(k.dedupe) ? { ...k, open: false } : k));
+}
+
 /** How many new cards fit beside the ones still open. */
 export function cardRoom(known: readonly KnownCard[]): number {
   return Math.max(0, MAX_CARDS - known.filter((k) => k.open).length);

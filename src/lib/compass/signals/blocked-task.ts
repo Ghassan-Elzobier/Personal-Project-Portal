@@ -11,6 +11,7 @@ export const blockedTask: Signal = {
   kind: "question",
   cooldownDays: 3,
   action: "open",
+  reads: ["attention"],
   propose: ({ today, attention }) => {
     const blocked = attention?.blocked ?? [];
     const first = blocked[0];

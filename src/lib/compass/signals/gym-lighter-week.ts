@@ -12,6 +12,7 @@ export const gymLighterWeek: Signal = {
   kind: "question",
   cooldownDays: 14,
   action: "gym.lighter-week",
+  reads: ["gym"],
   propose: ({ today, gym }) => {
     if (!gym) return null;
     const reason = lighterWeekDue(gym.sessions, gym.sets, today, gym.lighterWeek, gym.missing);

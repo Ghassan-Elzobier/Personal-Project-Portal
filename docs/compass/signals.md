@@ -4,6 +4,11 @@ Every Compass signal, one row each, added by `/compass-signal` with the signal's
 module and test. The id never changes once shipped: cooldowns, feedback and R&D's
 counts key on it. Rules for all of them: `.claude/rules/compass.md`.
 
+A signal that lists its `reads` has its open card settled by the next run once it no
+longer proposes it, so a card done from another page closes by itself and frees its
+slot (`settleable` in `src/lib/compass/collect.ts`). Every signal below does but
+`job-next-step`. Settled cards are counted apart and left out of the retire rule.
+
 | Id | Space | Notices | Offers (action) | Cooldown | Module |
 | --- | --- | --- | --- | --- | --- |
 | `food-use-today` | life | Food whose last safe day is today (`src/lib/life/leftovers.ts`) and that the owner's food rules allow (`verdict`, `src/lib/life/nutrition.ts`) | The kitchen, to eat it today or freeze it (`open`) | 1 day | `src/lib/compass/signals/food-use-today.ts` |
