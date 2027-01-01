@@ -8,7 +8,7 @@ import { PICK_PAUSE_MS, PICK_TRIES, leftAMark } from "./build.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
 
-test("a design change comes out with its screenshots re-rendered, read and listed for the owner's label", () => {
+test("a design change comes out with its screenshots re-rendered, read and listed for the owner", () => {
   const job = read(".github/workflows/rnd-build.yml").split(/^ {2}build:$/m)[1];
   // The local database is up before Claude starts, as CI starts it.
   const start = job.indexOf("npm run db:start");
@@ -22,7 +22,7 @@ test("a design change comes out with its screenshots re-rendered, read and liste
   // Only on purpose, every image read, and the owner still decides.
   assert.match(job, /Read every image that changed/);
   assert.match(job, /list them in the pull request/);
-  assert.match(job, /`approved-test-change` label/);
+  assert.match(job, /so the owner can look before\s+merging/);
   assert.match(job, /never one to re-render/);
 });
 

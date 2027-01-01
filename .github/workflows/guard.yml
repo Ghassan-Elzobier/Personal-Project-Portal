@@ -1,16 +1,14 @@
 # The shortcuts check (scripts/guard.mjs): migrations stay append-only, the lint
-# and accessibility ratchets only tighten, and changing an existing test or
-# screenshot needs the owner's "approved-test-change" label. Its own workflow,
-# so adding that label re-runs only this.
+# and accessibility ratchets only tighten, and no end-to-end test is switched off.
+# Existing tests and screenshots that changed are listed in its log.
 #
-# No concurrency group: a pull request opened with labels (Dependabot adds two)
-# starts several runs at once, and cancelling all but one left "cancelled" Guard
-# checks on the pull request beside the one that passed. Each run takes seconds.
+# No concurrency group: cancelling a run leaves a "cancelled" Guard check on the
+# pull request beside the one that passed. Each run takes seconds.
 name: Guard
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read

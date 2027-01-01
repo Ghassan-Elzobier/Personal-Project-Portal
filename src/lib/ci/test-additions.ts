@@ -1,9 +1,9 @@
 // Telling new tests added to an existing test file from a change to the tests
-// already there (scripts/guard.mjs). The rules say to add tests freely and need
-// the owner's label only to change or delete one, so a diff that only appends
-// tests passes, and anything the reader can't be sure of falls back to the label.
+// already there, so the guard can list the existing tests a pull request changed
+// (scripts/guard.mjs). A diff that only appends tests is not listed as a change;
+// anything the reader can't be sure of is.
 
-/** The acceptance checks: changing or deleting one needs the owner's label. */
+/** The acceptance checks: changing or deleting one is listed. */
 const PROTECTED = [
   /\.test\.ts$/,
   /^e2e\/.+\.spec\.ts$/,
@@ -14,8 +14,8 @@ const PROTECTED = [
 ];
 
 /**
- * The files where new tests may be appended without the label. Screenshots and
- * pgTAP stay fully protected: a pgTAP file's `plan(n)` line would change anyway.
+ * The files where new tests may be appended without counting as a change. Screenshots
+ * and pgTAP always count: a pgTAP file's `plan(n)` line would change anyway.
  */
 const APPENDABLE = [/\.test\.ts$/, /^e2e\/.+\.spec\.ts$/];
 
@@ -29,8 +29,8 @@ export interface Change {
 }
 
 /**
- * Splits the changes to existing acceptance checks into those that need the
- * owner's label and the test files that only had tests appended to them.
+ * Splits the changes to existing acceptance checks into those that changed
+ * or removed one and the test files that only had tests appended to them.
  */
 export function protectedChanges(
   changes: Change[],

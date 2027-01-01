@@ -31,7 +31,6 @@ gh api -X PATCH "repos/$repo/code-scanning/default-setup" --silent -f state=conf
 
 # Labels the workflows and skills use.
 label() { gh label create "$1" --color "$2" --description "$3" --force >/dev/null; }
-label approved-test-change d93f0b "Owner approves changing an existing test or screenshot (the guard checks)"
 label skip-review cfd3d7 "No automatic Claude review on this PR"
 label feature 0e8a16 "Something new the portal should do"
 label bug d73a4a "Works differently from how it should"

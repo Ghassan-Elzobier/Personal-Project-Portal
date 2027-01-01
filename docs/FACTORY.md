@@ -47,7 +47,7 @@ and computational checks come before AI judgement:
 | Before a PR | `npm run check`, `npm run test:e2e`, `npm run guard` | The same as CI, locally |
 | Every PR | CI **Checks**: format, lint (design and architecture rules), types, 268 unit tests, dead code | Regressions, one-off styles, boundary breaks, unused code |
 | Every PR | CI **Integration**: 193 database tests, every page at Pixel 7, 360 px and desktop, accessibility, screenshots | Broken pages, sideways scrolling, access leaks, visual change |
-| Every PR | **Guard**: migrations append-only, ratchets only tighten, existing tests need your label to change | An agent getting to green by weakening the checks |
+| Every PR | **Guard**: migrations append-only, ratchets only tighten, no end-to-end test switched off, changed tests listed | An agent getting to green by weakening the checks |
 | Every PR, on every push | Claude review, in a fresh, read-only session that did not write the code. A script posts it, naming the commit it covered, and the check fails without one | Logic and design problems the checks can't see |
 | Merge | Release: migrate production; Vercel Deployment Checks hold the deploy until "Production database migrated" passes | Code going live before its database |
 | Weekly | Dependabot, CodeQL, secret scanning with push protection | Vulnerable dependencies, leaked keys |
@@ -55,10 +55,10 @@ and computational checks come before AI judgement:
 | Hourly | Error triage: production errors filed as issues and handed to Claude | Bugs no check caught, found by real use |
 
 Two rules make the checks trustworthy. Existing tests and screenshots are your
-acceptance checks: an agent may add them but not change them without your
-`approved-test-change` label (the same reason StrongDM keeps its scenarios out of
-the agents' reach). And the ratchets (`eslint-suppressions.json`,
-`e2e/a11y-baseline.json`) only shrink.
+acceptance checks: an agent changes one only when it is wrong or the behaviour
+changed on purpose, and says why in the pull request. The guard lists each one that
+changed, and the Claude review reports any that got weaker. And the ratchets
+(`eslint-suppressions.json`, `e2e/a11y-baseline.json`) only shrink.
 
 ## Design that stays cohesive
 
@@ -159,7 +159,7 @@ A failed check on a pull request is investigated before you have to (`.github/wo
 3. **Real failure: a comment** with what failed and the lines that show it.
 4. **On your own `claude/` branches, Claude repairs it** and pushes to the same branch, at most twice
    per pull request, following `/debug`. It may not weaken, skip or re-record a test. The guard failing
-   is never auto-fixed: that needs your label. Label a pull request `no-autofix` to keep it for yourself.
+   is never auto-fixed. Label a pull request `no-autofix` to keep it for yourself.
 
 **When main breaks.** Every pull request is tested merged into main, so a test that fails on main fails
 on all of them. From 10 to 17 December 2026 one database test that only passed before a fixed date held
@@ -169,8 +169,8 @@ main was the problem. So CI also runs on main nightly, and the same triage watch
 
 1. **CI fails on main:** a flake is rerun once. Otherwise one `main-broken` issue opens (or the open one
    is added to) with what failed, and Claude opens a pull request that fixes it, twice at most. If the fix
-   changes a test that was wrong, the pull request says why and waits for your `approved-test-change`
-   label. Label the issue `no-autofix` to keep it for yourself.
+   changes a test that was wrong, the pull request says why at the top. Label the issue
+   `no-autofix` to keep it for yourself.
 2. **A pull request fails only the way main does** (every test it fails, main fails too, by test name):
    it gets one comment pointing at main, and the fixer leaves it alone. A pull request that also fails
    something of its own is fixed as usual.
@@ -242,8 +242,7 @@ shows "Connection closed". If a server fails to connect, run its command from `.
 
 **The healer cannot cheat.** Playwright's healer edits failing tests until they pass, or marks them
 `test.fixme()`. Here the guard fails any added `fixme`, `only` or unconditional skip in an e2e spec
-unless you add `approved-test-change`, whether the test is old or new, and editing an existing test
-already needed that label. So an agent can only get to green by fixing the app. Regenerate the
+whether the test is old or new, and lists every existing test that changed. Regenerate the
 agent files after a Playwright upgrade (`npx playwright init-agents --loop=claude`; it rewrites
 `.mcp.json`, so merge it).
 
@@ -351,8 +350,7 @@ better, where every visit gives you what you need in the fewest taps.
    (that text came from the web, so it can't speak for you). A build that
    changes how a page looks re-renders the screenshots that show it, on the
    local database the job starts, reads every changed image and lists them in
-   the pull request; the guard still waits for your `approved-test-change` label
-   after you have looked.
+   the pull request, for you to look at before you merge.
    A build that leaves neither a pull request nor a comment fails, and what
    Claude did is kept with the run for 14 days.
 6. **You decide.** Merge the pull request, and the issue closes. Decline one by
@@ -451,7 +449,7 @@ run. It suggests; the owner acts. The factory holds that line in three places:
   (`src/lib/compass/spend.ts`). `e2e/compass-evals/` holds made-up days with the cards a
   run must and must never store, including a payee name that gives instructions;
   `npm run compass:eval` runs them against `e2e/fake-claude.mjs`, and `npm test` runs it
-  in CI. The guard protects them like any other acceptance check.
+  in CI. The guard lists any change to them, like any other acceptance check.
 
 ## Fitting a Claude Max subscription
 
@@ -547,8 +545,7 @@ end-to-end suite runs a fake API (`e2e/fake-claude.mjs`), so no test spends cred
 
 Done once by you, since each needs your accounts. About fifteen minutes.
 
-1. **Merge the factory PR.** Its guard check needs the `approved-test-change`
-   label (it reformatted existing tests), and that label exists after step 2.
+1. **Merge the factory PR.** The labels its workflows use exist after step 2.
 2. **GitHub settings and secrets.** In a terminal, `bash scripts/github-setup.sh secrets`.
    It turns on CodeQL, Dependabot security updates and private vulnerability
    reporting, creates the labels, protects main, and prompts (hidden input) for

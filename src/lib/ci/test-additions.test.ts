@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { onlyAppendsTests, protectedChanges } from "./test-additions.ts";
 
 // One file's `git diff -U0`. New tests at the end of an existing test file are
-// free, as the rules say; anything that changes the tests already there still
-// needs the owner's label.
+// not a change to it; anything that touches the tests already there is, and the
+// guard lists it.
 
 const FILE = "src/lib/example/sum.test.ts";
 const diff = (...hunks: string[]) =>
@@ -103,11 +103,11 @@ test("the guard's filter lets appended unit tests and specs through, never scree
       "e2e/old.spec.ts",
     ],
   );
-  // A test file that is not only an addition still needs the label.
+  // A test file that is not only an addition counts as a change.
   assert.equal(protectedChanges(changes, () => false).touched.length, 6);
 });
 
-test("Compass's evals are acceptance checks: a changed scenario needs the label, and none is appendable", async () => {
+test("Compass's evals are acceptance checks: a changed scenario is listed, and none is appendable", async () => {
   const { isAppendable, isProtected } = await import("./test-additions.ts");
   assert.equal(isProtected("e2e/compass-evals/scenarios.ts"), true);
   assert.equal(isProtected("e2e/compass-evals/evals.ts"), true);

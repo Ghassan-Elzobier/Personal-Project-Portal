@@ -198,7 +198,7 @@ jobs:
                `claude/fix-main-${{ needs.main.outputs.fix }}-<short-name>`, push it, and open a pull
                request with `gh pr create`, filling in .github/pull_request_template.md. Its body must
                say "Fixes #${{ needs.main.outputs.fix }}". If you changed an existing test, start the
-               body with "Needs the approved-test-change label:" and say why the test was wrong.
+               body with "Changes an existing test:" and say why the test was wrong.
             4. Comment on the issue with the pull request's link in one sentence. If you cannot fix
                it, or it is not in this repository's code (an outage, say), comment what you found
                instead and open nothing.

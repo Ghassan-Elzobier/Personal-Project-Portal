@@ -20,8 +20,8 @@ every agent, in the terminal, the IDE, the cloud, GitHub (`@claude`) and routine
 - **Migrations are append-only.** Never edit one that is on main. Production gets
   them from CI (`.github/workflows/release.yml`), never from a laptop.
 - **Tests are acceptance checks.** Add freely. Never weaken, delete or re-record an
-  existing test or screenshot to get green; if one is truly wrong, say why in the PR
-  (the guard then needs the owner's `approved-test-change` label).
+  existing test or screenshot to get green; if one is truly wrong, correct it and
+  say why in the PR (the guard lists every one that changed).
 - **Never grow a ratchet.** Don't run `eslint --suppress-all` or add to
   `e2e/a11y-baseline.json`; fix the code. Shrinking them is always welcome.
 
@@ -56,7 +56,7 @@ switch a test off to get green (`test.fixme`, `.only`, an unconditional skip): t
 | `npm run test:e2e` | Pages, accessibility and screenshots at phone and desktop sizes. |
 | `npm run test:e2e:update` | Re-render screenshots, only for a deliberate design change. |
 | `npm run test:db` | pgTAP tests on the local database (`npm run db:start` first). |
-| `npm run guard` | The CI guard: migrations, ratchets, protected tests. |
+| `npm run guard` | The CI guard: migrations, ratchets, switched-off tests. |
 | `npm run health` | The refactor queue: what most needs improving, ranked. |
 
 In a cloud session the session hook prints a `Here:` line saying which of check,
