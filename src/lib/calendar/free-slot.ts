@@ -74,6 +74,10 @@ export type Offer = { date: string; start: number; duration: number };
  * Each is the first quarter-hour gap on its day that overlaps nothing in `taken`:
  * today from `now`, later days from the morning, and never starting after 22:00.
  * With a `gap`, each time also keeps that many minutes clear of every taken block.
+ * With `from` (when the owner usually starts studying), each day is searched from
+ * there first, today from the later of `now` and `from`, so the times keep to one
+ * time of day, the cue a habit forms on (Gardner, Lally and Wardle, 2012). A day
+ * with no room from `from` falls back to the usual search, so no offer is lost.
  * `days` are the week's days in order; days before `today` are skipped.
  */
 export function placeShort(input: {
@@ -85,16 +89,24 @@ export function placeShort(input: {
   block?: number;
   limit?: number;
   gap?: number;
+  /** Minutes after midnight when study usually starts (usualStart() in portal/study-week). */
+  from?: number;
 }): Offer[] {
-  const { taken, days, today, now, block = 60, limit = 3, gap = 0 } = input;
+  const { taken, days, today, now, block = 60, limit = 3, gap = 0, from } = input;
+  const fit = (date: string, at: number, duration: number) => {
+    const start = firstGap(taken, date, at, duration, gap);
+    return start === null || start > LATEST_START ? null : start;
+  };
   const offers: Offer[] = [];
   let left = input.short;
   for (const date of days) {
     if (left <= 0 || offers.length >= limit) break;
     if (date < today) continue;
     const duration = Math.min(block, Math.ceil(left / STEP) * STEP);
-    const start = firstGap(taken, date, date === today ? now : MORNING, duration, gap);
-    if (start === null || start > LATEST_START) continue;
+    const plain = date === today ? now : MORNING;
+    const usual = from === undefined ? null : fit(date, date === today ? Math.max(now, from) : from, duration);
+    const start = usual ?? fit(date, plain, duration);
+    if (start === null) continue;
     offers.push({ date, start, duration });
     left -= duration;
   }

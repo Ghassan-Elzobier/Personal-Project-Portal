@@ -146,3 +146,40 @@ test("with a break and nothing taken, today still starts from now and later days
     { date: THU, start: MORNING, duration: 60 },
   ]);
 });
+
+test("with a usual start, later days are offered at that time, and without one still from the morning", () => {
+  const offers = placeShort({ taken: [], days: WEEK, today: MON, now: at(9, 30), short: 180, from: at(19) });
+  assert.deepEqual(offers, [
+    { date: MON, start: at(19), duration: 60 },
+    { date: TUE, start: at(19), duration: 60 },
+    { date: WED, start: at(19), duration: 60 },
+  ]);
+  const later = placeShort({ taken: [MON].map(wholeDay), days: WEEK, today: MON, now: at(9, 30), short: 120 });
+  assert.deepEqual(later, [
+    { date: TUE, start: MORNING, duration: 60 },
+    { date: WED, start: MORNING, duration: 60 },
+  ]);
+  assert.deepEqual(
+    placeShort({ taken: [MON].map(wholeDay), days: WEEK, today: MON, now: at(9, 30), short: 120, from: at(19) }),
+    [
+      { date: TUE, start: at(19), duration: 60 },
+      { date: WED, start: at(19), duration: 60 },
+    ],
+  );
+});
+
+test("a day with no room from the usual start falls back to the morning rather than losing the offer", () => {
+  const taken = [block(TUE, at(19), at(22))];
+  const offers = placeShort({ taken, days: [TUE], today: MON, now: at(9, 30), short: 60, gap: BREAK, from: at(19) });
+  assert.deepEqual(offers, [{ date: TUE, start: MORNING, duration: 60 }]);
+});
+
+test("today is offered from the later of now and the usual start, and from now when that is full", () => {
+  assert.deepEqual(placeShort({ taken: [], days: [WED], today: WED, now: at(20, 5), short: 60, from: at(19) }), [
+    { date: WED, start: at(20, 15), duration: 60 },
+  ]);
+  const taken = [block(WED, at(19), at(24))];
+  assert.deepEqual(placeShort({ taken, days: [WED], today: WED, now: at(9, 5), short: 60, from: at(19) }), [
+    { date: WED, start: at(9, 15), duration: 60 },
+  ]);
+});

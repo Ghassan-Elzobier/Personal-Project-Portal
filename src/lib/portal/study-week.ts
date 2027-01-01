@@ -61,3 +61,29 @@ export function studyWeek(input: {
     over: target === null ? null : round(Math.max(0, total - target)),
   };
 }
+
+/**
+ * When study usually starts this week: the median start of the study blocks kept so
+ * far (ended and not missed), rounded down to the quarter hour, so the Schedule can
+ * suggest the hours still short at the same time of day. The median keeps one odd
+ * block from pulling it away. Null before any block was kept.
+ */
+export function usualStart(input: {
+  blocks: Block[];
+  /** The ids missedBlocks() returns. */
+  missed: ReadonlySet<string>;
+  today: string;
+  /** Minutes after midnight, now. */
+  now: number;
+}): number | null {
+  const { blocks, missed, today, now } = input;
+  const starts = blocks
+    .filter((b) => b.source === "asana" || b.source === "session")
+    .filter((b) => !missed.has(b.id) && (b.date < today || (b.date === today && b.end <= now)))
+    .map((b) => b.start)
+    .sort((a, b) => a - b);
+  if (!starts.length) return null;
+  const mid = starts.length >> 1;
+  const median = starts.length % 2 ? starts[mid] : (starts[mid - 1] + starts[mid]) / 2;
+  return Math.floor(median / 15) * 15;
+}

@@ -5,7 +5,7 @@ import { cronSecret, timeZone } from "@/lib/config/env";
 import { runsRegistered } from "@/lib/compass/run";
 import { attempt, studyTarget } from "@/lib/portal/data";
 import { studyTotals } from "@/lib/portal/stats";
-import { studyWeek, type StudyWeek } from "@/lib/portal/study-week";
+import { studyWeek, usualStart, type StudyWeek } from "@/lib/portal/study-week";
 import { formatHours } from "@/lib/tasks/session-log";
 import { missedBlocks } from "@/lib/portal/day";
 import { loadScheduleWeek, resolveWeek } from "@/lib/portal/schedule";
@@ -75,7 +75,9 @@ export default async function SchedulePage({
       })
     : null;
   const note = params.google ? GOOGLE_NOTES[params.google] : null;
-  // Free times for the hours still short, worked out from the blocks just loaded, so never stale after a save.
+  // Free times for the hours still short, worked out from the blocks just loaded, so never stale after a save,
+  // at the time study was kept this week when there is one.
+  const from = usualStart({ blocks: data.blocks, missed, today: now.date, now: now.minutes }) ?? undefined;
   const offers = study?.short
     ? placeShort({
         taken: data.blocks.filter(holdsTime),
@@ -84,6 +86,7 @@ export default async function SchedulePage({
         now: now.minutes,
         short: Math.round(study.short * 60),
         gap: BREAK,
+        from,
       })
     : [];
   // What a time can be planned on: To plan, due soonest first, then (with Google) a session on a task already planned.

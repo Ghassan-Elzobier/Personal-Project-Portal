@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { studyWeek } from "./study-week.ts";
+import { studyWeek, usualStart } from "./study-week.ts";
 import type { Block } from "./schedule.ts";
 
 // The Schedule's study line: logged plus still to come, against the week's target.
@@ -82,4 +82,24 @@ test("no target, no short or over", () => {
   assert.equal(w.over, null);
   assert.equal(w.logged, 3);
   assert.equal(w.toCome, 2);
+});
+
+test("the usual start is the median start of the study blocks kept, on the quarter hour", () => {
+  const blocks = [
+    block("a", { id: "a:mon", date: "2026-11-16", start: at(19), end: at(20) }),
+    block("b", { id: "b:mon", date: "2026-11-16", start: at(20, 10), end: at(21) }),
+    block("c", { id: "c:tue", date: "2026-11-17", start: at(19, 20), end: at(20) }),
+    // Missed, so not a time study was kept.
+    block("d", { id: "d:tue", date: "2026-11-17", start: at(7), end: at(8) }),
+    // Today's, not yet ended at 10:00.
+    block("e", { id: "e:today", start: at(9), end: at(11) }),
+    // Not study.
+    block("g", { id: "g:mon", source: "google", date: "2026-11-16", start: at(6), end: at(7) }),
+  ];
+  const usual = (bs: Block[]) => usualStart({ blocks: bs, missed: new Set(["d:tue"]), today: TODAY, now: NOW });
+  assert.equal(usual(blocks), at(19, 15));
+  // With an even count, halfway between the middle two: 19:00 and 19:20 make 19:10, so 19:00.
+  assert.equal(usual(blocks.filter((b) => b.id !== "b:mon")), at(19));
+  assert.equal(usual(blocks.filter((b) => b.id === "d:tue" || b.id === "e:today" || b.id === "g:mon")), null);
+  assert.equal(usual([]), null);
 });
