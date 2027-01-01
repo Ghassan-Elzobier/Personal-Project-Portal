@@ -229,7 +229,12 @@ export function kitchenRead(s: LifeState, which: "this" | "next", base: string) 
     ...(freezing.length ? { freeze_today: freezing.map((f) => freezeText(f)) } : {}),
     cooked_food: s.open
       .filter((b) => b.remaining > 0)
-      .map((b) => ({ recipe: recipe(b.recipe)?.name ?? b.recipe, portions_left: b.remaining, where: b.location })),
+      .map((b) => ({
+        batch: b.gid,
+        recipe: recipe(b.recipe)?.name ?? b.recipe,
+        portions_left: b.remaining,
+        where: b.location,
+      })),
     cupboard: {
       in_stock: inStock(rows).map((r): CupboardItem => {
         const now = used(thisWeek, r);
