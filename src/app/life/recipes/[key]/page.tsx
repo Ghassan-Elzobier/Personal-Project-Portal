@@ -136,7 +136,7 @@ export default async function RecipePage({
               <p className={`text-xs ${changed ? "text-sand" : "text-muted"}`}>
                 {changed
                   ? `Changed from the ${planned.cook.portions} portions planned: these amounts no longer match your shopping list.`
-                  : `The cook ${cookDay(planned.cook.date, s.today)}: ${planned.cook.portions} portions${planned.cook.set !== undefined ? ", as you set" : ""}, sized to your target${(planned.cook.round ?? 1) > 1 ? " and a little bigger to finish the packs" : ""}. These are the amounts your shopping list bought.`}
+                  : `The cook ${cookDay(planned.cook.date, s.today)}: ${planned.cook.portions} portions${planned.cook.set !== undefined ? ", as you set" : ""}, sized to your target${(planned.cook.round ?? 1) > 1 ? " and a little bigger to finish the packs" : ""}${planned.cook.meat ? ", with extra meat to finish the pack" : ""}. These are the amounts your shopping list bought.`}
               </p>
               {!planned.done && changed && (
                 <ActionButton

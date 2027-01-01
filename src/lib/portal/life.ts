@@ -59,6 +59,7 @@ import {
 } from "../life/state";
 import * as store from "../life/store";
 import { dinnersLeft, spareToUse, suggestPlan } from "../life/suggest";
+import { finishMeat } from "../life/meat-packs";
 import { roundAgain, weekCost, withoutRound, type Kitchen } from "../life/combo";
 import { varietyFor } from "../life/variety";
 import type { Tag } from "../life/allergens";
@@ -202,7 +203,9 @@ function kitchenOf(s: LifeState, start: string): Kitchen {
 async function savePlan(s: LifeState, plan: WeekPlan) {
   // Cooked portions already in the kitchen are eaten first, so the cooks make fewer.
   const kitchen = kitchenOf(s, plan.start);
-  const sized = { ...plan, cooks: sizeCooks(plan, kitchen.routine, kitchen.kcal, kitchen.batches) };
+  const planned = { ...plan, cooks: sizeCooks(plan, kitchen.routine, kitchen.kcal, kitchen.batches) };
+  // Every change sizes the cooks afresh, so which meat packs they nearly finish is too.
+  const sized = finishMeat(planned, kitchen, cookedIds(s, plan.start));
   // What the week costs, worked out again after each change until its food is bought;
   // after that the kitchen holds the week's food, so the figure would mislead and goes.
   const bought = Boolean(plan.shop?.deliveredOn || plan.trips?.some((t) => t.doneOn));
@@ -289,6 +292,7 @@ export function swapCook(start: string, cookId: string, recipeKey: string): Prom
     c!.recipe = recipeKey;
     // The planner's reasons and whole-pack portions were for the dish that was there.
     delete c!.round;
+    delete c!.meat;
     delete c!.why;
     delete c!.set;
     c!.portions = 0;
@@ -685,7 +689,7 @@ async function logCook(s: LifeState, start: string, cookId: string): Promise<Coo
     portions: c!.portions,
     scale: c!.scale,
     freeze,
-    used: [...takenFromStock(cookUse(r!, c!.portions, c!.scale), s.stock, day), ...staples.taken],
+    used: [...takenFromStock(cookUse(r!, c!.portions, c!.scale, c!.meat), s.stock, day), ...staples.taken],
     planStart: start,
     cookId,
   });

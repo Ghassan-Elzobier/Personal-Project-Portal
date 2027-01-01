@@ -366,7 +366,7 @@ export function recipeAmounts(s: LifeState, r: Recipe, ask: { cook?: string; por
     planned,
     scale,
     portions,
-    lines: linesFor(r, portions, scale),
+    lines: linesFor(r, portions, scale, planned?.cook.meat),
     /** Portions changed from the plan's, so the amounts no longer match the list. */
     changed: planned !== null && portions !== planned.cook.portions,
   };

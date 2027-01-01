@@ -879,7 +879,8 @@ export function roundToPacks(
   for (const l of list) if (!l.item.staple) left.set(l.item.key, l.spare);
   const usesOf = (c: Cook) => {
     const m = new Map<string, number>();
-    for (const l of linesFor(recipe(c.recipe)!, c.portions, c.scale)) m.set(l.item, (m.get(l.item) ?? 0) + l.qty);
+    for (const l of linesFor(recipe(c.recipe)!, c.portions, c.scale, c.meat))
+      m.set(l.item, (m.get(l.item) ?? 0) + l.qty);
     return m;
   };
   const growable = sized.cooks
@@ -960,8 +961,10 @@ export function roundAgain(plan: WeekPlan, k: Kitchen, cooked: ReadonlySet<strin
   const cleared: WeekPlan = {
     ...plan,
     cooks: plan.cooks.map((c) => {
-      if (cooked.has(c.id) || c.round === undefined) return c;
-      return withoutRound(c);
+      if (cooked.has(c.id)) return c;
+      // Extra meat was for the old portions too: `finishMeat` works it out after this.
+      const { meat: _old, ...rest } = c;
+      return rest.round === undefined ? rest : withoutRound(rest);
     }),
   };
   const { cooks } = roundToPacks(cleared, goodFrom(k, plan.start), undefined, cooked);
