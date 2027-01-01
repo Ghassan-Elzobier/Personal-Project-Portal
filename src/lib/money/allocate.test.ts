@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allocate, monthsToClear, suggestGoals } from "./allocate.ts";
+import { steadyMonthly } from "./allocate.ts";
 import { budgetView, type BudgetData, type Goal } from "./budget.ts";
 import type { Bill } from "./recurring.ts";
 
@@ -238,4 +239,33 @@ test("a pay step ahead moves a goal's finish: a raise brings it closer, a cut pu
   assert.ok(step(400_000) < base, `${step(400_000)} before ${base}`);
   assert.ok(step(200_000) > base, `${step(200_000)} after ${base}`);
   assert.equal(step(228_000), base, "the same pay changes nothing");
+});
+
+test("a saver's steady monthly amount is its pace rounded up to the next £5, and none for a debt, the account or a goal with an amount", () => {
+  const [fund, christmas, loan] = plan().goals!;
+  // £4,300 over a year: £358.34 a month, so a £360 standing order.
+  assert.equal(steadyMonthly(fund, FROM), 36_000);
+  // £1,000 left by 1 June 2027, five months on: £200 exactly stays £200.
+  assert.equal(steadyMonthly(goal({ targetPence: 150_000, savedPence: 50_000, dueOn: "2027-06-01" }), FROM), 20_000);
+  assert.equal(steadyMonthly(loan, FROM), null);
+  assert.equal(steadyMonthly(christmas, FROM), null);
+  assert.equal(steadyMonthly(goal({ paymentPence: 25_000 }), FROM), null);
+  assert.equal(steadyMonthly(goal({ savedPence: 430_000 }), FROM), null);
+});
+
+test("a saver on its steady amount gets the same share whatever the pay, and the extra goes on to the next goal or stays", () => {
+  const steady = steadyMonthly(goal({}), FROM)!;
+  const goals = plan().goals!.map((g) => (g.id === 1 ? { ...g, paymentPence: steady } : g));
+  const lower = allocate(plan({ goals }), FROM)!;
+  const higher = allocate(
+    plan({ goals, income: [{ fromOn: "2026-12-31", pence: 300_000, grossYearPence: null }] }),
+    "2027-01-29",
+  )!;
+  for (const a of [lower, higher]) {
+    assert.equal(a.short, false);
+    assert.equal(a.shares.find((s) => s.id === 1)!.pence, steady);
+  }
+  // The extra pay doesn't reach the saver: it goes to the goals after it, or stays in the account.
+  const rest = (a: typeof lower) => a.shares.filter((s) => s.id !== 1).reduce((t, s) => t + s.pence, 0) + a.surplus;
+  assert.ok(rest(higher) > rest(lower));
 });

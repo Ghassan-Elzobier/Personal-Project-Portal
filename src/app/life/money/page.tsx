@@ -11,6 +11,7 @@ import {
   emergencyMonthly,
   goalDates,
   payoff,
+  steadyMonthly,
   suggestDebts,
   suggestGoals,
   type DebtOrder,
@@ -77,6 +78,7 @@ import {
   setBill,
   setChartGoal,
   setClaudeAccess,
+  setGoalMonthly,
   setWeeklyAmount,
   sortBill,
 } from "./actions";
@@ -1048,6 +1050,10 @@ function Goals({
             const now = savedNow(g);
             const target = g.targetPence ?? 0;
             const regular = ongoing.find((o) => o.id === g.id);
+            // A saver's standing order: offered at its pace, or the steady amount it moves now.
+            const steady = s ? steadyMonthly(g, payday) : null;
+            const standing =
+              (g.kind === "saving" || g.kind === "sinking") && g.held === "elsewhere" && (g.paymentPence ?? 0) > 0;
             return (
               <li key={g.id} className="space-y-1.5 px-3 py-2.5">
                 <div className="flex min-w-0 items-start justify-between gap-2">
@@ -1125,6 +1131,34 @@ function Goals({
                     {s.slipped && " · behind its pace"}
                     {s.held && s.startsOn && ` · held: starts on ${dayMonth(s.startsOn)}, the first higher payday`}
                   </p>
+                )}
+                {steady !== null && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="text-xs text-body tabular-nums">
+                      A standing order of {pounds(steady)} a month keeps it on pace.
+                    </p>
+                    <ActionButton
+                      action={setGoalMonthly.bind(null, g.id, steady)}
+                      className="btn-soft px-2 py-1 text-xs"
+                      done={`${g.name}: ${pounds(steady)} each payday.`}
+                    >
+                      Make it {pounds(steady)} a month
+                    </ActionButton>
+                  </div>
+                )}
+                {standing && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="text-xs text-body tabular-nums">
+                      {pounds(g.paymentPence!)} a month, by standing order
+                    </p>
+                    <ActionButton
+                      action={setGoalMonthly.bind(null, g.id, null)}
+                      className="btn-soft px-2 py-1 text-xs"
+                      done={`${g.name}: back to the plan's pace.`}
+                    >
+                      Back to the plan&apos;s pace
+                    </ActionButton>
+                  </div>
                 )}
                 {g.kind === "debt" && g.paymentPence ? (
                   <DebtClears goal={g} owed={now} payday={payday} extra={s?.pence ?? 0} finish={s?.finish ?? null} />

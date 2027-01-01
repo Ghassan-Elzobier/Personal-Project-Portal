@@ -102,6 +102,33 @@ function dueFrom(g: Goal, from: string): string | null {
   return d;
 }
 
+/** What a saving goal (or yearly cost) still needs to reach its target. */
+const toReach = (g: Goal) => Math.max(0, (g.targetPence ?? 0) - savedNow(g));
+
+/** A goal's pace from a payday: what it still needs over the months to its day (a year with no day). */
+function pace(g: Goal, from: string): number {
+  const due = dueFrom(g, from);
+  const monthsLeft = due ? Math.max(1, Math.round(daysBetween(from, due) / MONTH_DAYS)) : DEFAULT_MONTHS;
+  return Math.ceil(toReach(g) / monthsLeft);
+}
+
+/** A standing order is set in round amounts: £5. */
+const STANDING_STEP = 500;
+
+/**
+ * The steady monthly amount a standing order could move to a goal kept in a separate
+ * saver: its pace from the payday, rounded up to the next £5. Once it is the goal's
+ * monthly amount (paymentPence), each payday asks for that and no more, so the bank's
+ * standing order and the plan agree. Null for a debt, a goal kept in the account, a
+ * regular cost, a goal that already has a monthly amount, and a finished one.
+ */
+export function steadyMonthly(g: Goal, from: string): number | null {
+  if (g.kind !== "saving" && g.kind !== "sinking") return null;
+  if (g.held !== "elsewhere" || g.status !== "active" || (g.paymentPence ?? 0) > 0) return null;
+  const need = pace(g, from);
+  return need > 0 ? Math.ceil(need / STANDING_STEP) * STANDING_STEP : null;
+}
+
 /** The month `n` months on from a day's month ("2027-11"). */
 export function addMonths(day: string, n: number): string {
   const [y, m] = day.split("-").map(Number);
@@ -268,10 +295,8 @@ export function shareOut(data: BudgetData, from: string, pay: number): Allocatio
   const caughtUp = (id: number) => later?.shares.some((s) => s.id === id && !s.slipped && !s.held) ?? false;
   const shares: Share[] = goals.map((g) => {
     const owed = g.kind === "debt";
-    const remaining = owed ? savedNow(g) : Math.max(0, (g.targetPence ?? 0) - savedNow(g));
-    const due = dueFrom(g, from);
-    const monthsLeft = due ? Math.max(1, Math.round(daysBetween(from, due) / MONTH_DAYS)) : DEFAULT_MONTHS;
-    const need = owed ? 0 : capped(g) ? Math.min(remaining, g.paymentPence!) : Math.ceil(remaining / monthsLeft);
+    const remaining = owed ? savedNow(g) : toReach(g);
+    const need = owed ? 0 : capped(g) ? Math.min(remaining, g.paymentPence!) : pace(g, from);
     const pence = Math.max(0, Math.min(need, left));
     left -= pence;
     return {
