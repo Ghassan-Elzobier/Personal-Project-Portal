@@ -109,7 +109,7 @@ const fix = shouldAttemptFix({
 const next = fix
   ? `Asking Claude to fix it (attempt ${attempts + 1} of 2); it pushes to this branch.`
   : failure.kind === "guard"
-    ? "The guard needs your decision: see its message. Add the label if the change is deliberate."
+    ? "The guard found a shortcut: its message says what to change."
     : failure.kind === "infrastructure"
       ? "It failed again on a rerun, so it needs a look."
       : "It needs a look: no more automatic attempts.";

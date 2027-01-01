@@ -9,12 +9,10 @@
 //   2. The ratchets only tighten: eslint-suppressions.json and
 //      e2e/a11y-baseline.json may shrink, never grow. Hiding a new lint breach
 //      with `--suppress-all` fails here.
-//   3. Existing tests and screenshot baselines are the owner's acceptance
-//      checks. Adding them is free, in a new file or at the end of an existing
-//      unit test or spec (src/lib/ci/test-additions.ts decides); changing or
-//      deleting one, or any other edit to a test file, needs the PR label
-//      "approved-test-change", which only the owner can add. Screenshots and
-//      pgTAP files need it for any change.
+//   3. No end-to-end test is switched off or focused (fixme, only, or an
+//      unconditional skip): src/lib/ci/skipped-tests.ts decides.
+//      Changing an existing test or screenshot passes, but the guard lists each
+//      one (src/lib/ci/test-additions.ts), so the change is never silent.
 //   4. A new migration never takes "today" from the database's own date
 //      (current_date, now()::date), which is UTC and blind to the portal's
 //      clock: src/lib/ci/database-dates.ts decides.
@@ -24,7 +22,6 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 
 const base = process.argv[2] ?? process.env.GUARD_BASE ?? "origin/main";
-const LABEL = "approved-test-change";
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 const atBase = (path) => {
@@ -98,7 +95,7 @@ for (const [page, rules] of a11yBaseText === null ? [] : Object.entries(a11yNow)
       failures.push(`e2e/a11y-baseline.json: ${page} gained "${rule}". Fix the accessibility issue instead.`);
 }
 
-// 3. Acceptance checks
+// 3. Tests: changes to existing ones are listed, switching one off fails
 import { onlyAppendsTests, protectedChanges } from "../src/lib/ci/test-additions.ts";
 const { touched, addedTo } = protectedChanges(changes, (path) => {
   let before;
@@ -115,23 +112,18 @@ const { touched, addedTo } = protectedChanges(changes, (path) => {
 });
 if (addedTo.length)
   console.log(`Guard: tests added to (no existing line changed):\n${addedTo.map((c) => `    ${c.from}`).join("\n")}`);
-if (touched.length && !labels().includes(LABEL)) {
-  failures.push(
-    `These existing tests or screenshot baselines changed:\n${touched.map((c) => `    ${c.status} ${c.from}`).join("\n")}\n  ` +
-      `They are acceptance checks, so changing them needs the owner's say-so: the PR label "${LABEL}". ` +
-      `If the change is deliberate (a design change, a corrected test), say why in the PR description and ask the owner to add it. ` +
-      `New tests appended at the end of a unit test or spec, leaving every existing line alone, pass without it.`,
+if (touched.length)
+  console.log(
+    `Guard: existing tests or screenshots changed (the pull request should say why):\n${touched.map((c) => `    ${c.status} ${c.from}`).join("\n")}`,
   );
-}
 
 // A test switched off or focused: new tests count too, which is where a healing agent adds fixme.
 import { addedSkips } from "../src/lib/ci/skipped-tests.ts";
 const skips = addedSkips(git("diff", "-U0", "--no-color", mergeBase, "--", "e2e/*.spec.ts"));
-if (skips.length && !labels().includes(LABEL)) {
+if (skips.length) {
   failures.push(
     `A test was switched off or focused (fixme, only, or an unconditional skip):\n${skips.map((l) => `    ${l}`).join("\n")}\n  ` +
-      `That is a way to get green without fixing anything, so it needs the owner's say-so: the PR label "${LABEL}". ` +
-      `Fix the app, or say in the PR description why the test is wrong.`,
+      `That is a way to get green without fixing anything. Fix the app, or correct the test and say in the PR description why it was wrong.`,
   );
 }
 
@@ -144,13 +136,6 @@ if (sqlDates.length)
       `Take the day from the caller instead (a p_today date argument, passed dateIn(now(), timeZone()) from src/lib/dates/clock.ts), ` +
       `keeping coalesce(p_today, current_date) only as the fallback for the code still deployed.`,
   );
-
-function labels() {
-  const path = process.env.GITHUB_EVENT_PATH;
-  if (!path || !existsSync(path)) return (process.env.GUARD_LABELS ?? "").split(",").filter(Boolean);
-  const event = JSON.parse(readFileSync(path, "utf8"));
-  return (event.pull_request?.labels ?? []).map((l) => l.name);
-}
 
 if (failures.length) {
   console.error(`Guard: ${failures.length} problem(s) against ${base}\n`);

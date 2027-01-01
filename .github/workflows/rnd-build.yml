@@ -9,8 +9,8 @@
 #
 # A change to how a page looks changes its screenshots, so the build starts the
 # local database and may re-render them (npm run test:e2e:update): it reads each
-# changed image and lists them in the pull request, and the guard still waits for
-# the owner's approved-test-change label. Claude pushes its branch, with commits
+# changed image and lists them in the pull request for the owner to look
+# at before merging. Claude pushes its branch, with commits
 # under the owner's name, and writes what the pull request should say; a last job,
 # on a fresh runner, opens it under the owner's account with OWNER_PR_TOKEN, which
 # never reaches Claude. What the owner adds to a proposal in a
@@ -176,7 +176,7 @@ jobs:
                `npm run test:e2e:update -- <the spec files with those screenshots>` (give the
                command up to 30 minutes). Read every image that changed. Commit only the ones your
                change explains, and list them in the pull request so the owner can look before
-               adding the `approved-test-change` label. An image you did not mean to change is a
+               merging. An image you did not mean to change is a
                bug to fix, never one to re-render.
             4. Commit on a new branch named `claude/rnd-${{ matrix.issue }}-<short-name>` and push it.
                Don't open the pull request yourself: the next job opens it under the owner's

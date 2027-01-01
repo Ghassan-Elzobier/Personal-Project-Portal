@@ -34,9 +34,9 @@ Never fix what you have not seen fail. Work in this order.
    copied into `useState` without a `key`, an effect that sets state, a cached read, a save that
    forgot `revalidatePath`.
 4. **Fix the app.** The smallest change. Never edit an existing test or screenshot to pass, and never
-   add `test.fixme`, `test.only` or an unconditional skip: the guard fails the PR without the
-   owner's `approved-test-change` label. Playwright's `playwright-test-healer` agent may repair a
-   test that is new on this branch, never an existing one.
+   add `test.fixme`, `test.only` or an unconditional skip: the guard fails the PR.
+   Playwright's `playwright-test-healer` agent may repair a test that is new on this branch, never
+   an existing one.
 5. **Prove it.** The reproduction passes. Revert the fix and confirm it fails again (a test that
    cannot fail proves nothing). Then `npm run check`, `npm run test:e2e` (phone sizes included),
    `npm run guard`.

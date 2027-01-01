@@ -1,7 +1,6 @@
-// Spotting a test that was switched off or focused, so getting green by
-// silencing a check needs the owner's say-so (scripts/guard.mjs). The guard
-// already stops edits to existing tests; this closes the gap for a test that is
-// new on the branch, which is where an auto-healing agent would add `fixme`.
+// Spotting a test that was switched off or focused, so nobody gets
+// green by silencing a check (scripts/guard.mjs fails it). It covers tests that are
+// new on the branch too, which is where an auto-healing agent would add `fixme`.
 
 const SWITCHED_OFF = [
   /\b(?:test|it|describe)\.(?:fixme|only)\s*\(/,

@@ -159,6 +159,6 @@ Agents start from [AGENTS.md](AGENTS.md).
 npm run check         # format, lint, types, unit tests, dead code
 npm run test:e2e      # every page at phone and desktop sizes, accessibility, screenshots
 npm run test:db       # pgTAP tests for access rules (npm run db:start first)
-npm run guard         # what CI's guard checks: migrations, ratchets, protected tests
+npm run guard         # what CI's guard checks: migrations, ratchets, switched-off tests
 npm run health        # the refactor queue
 ```
