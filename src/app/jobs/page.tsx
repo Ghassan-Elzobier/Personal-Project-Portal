@@ -6,6 +6,7 @@ import { usesAsana } from "@/lib/config/env";
 import { attempt } from "@/lib/portal/data";
 import { Empty, ErrorNote, PageHeader } from "@/components/ui";
 import { loadJobBoard, mentorSummary } from "@/lib/jobs/load";
+import { nextFresh } from "@/lib/jobs/next-step";
 import { salaryOf } from "@/lib/jobs/salary";
 import { postingDetail } from "@/lib/jobs/store";
 import { loadToday } from "@/lib/money/load";
@@ -53,8 +54,17 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     : [null, null];
   // What the role's salary would mean for the owner's plan (Jobs is the owner's alone).
   const pay = selected && money ? roleMoney(salaryOf(selected.salary), money.data, money.today) : [];
-  const closeFilters = { ...filters, role: undefined };
-  const closeHref = `/jobs${Object.values(closeFilters).some(Boolean) ? `?${new URLSearchParams(Object.entries(closeFilters).filter((e): e is [string, string] => Boolean(e[1])))}` : ""}`;
+  // The same view and filters, with another role open, or none.
+  const hrefFor = (role?: string) => {
+    const params = Object.entries({ ...filters, role }).filter((e): e is [string, string] => Boolean(e[1]));
+    return `/jobs${params.length ? `?${new URLSearchParams(params)}` : ""}`;
+  };
+  const closeHref = hrefFor();
+  // While the open role is still to be decided, the next one new to you, so a batch is
+  // sorted without going back to the list (#418). The same set the hub counts.
+  const triage = selected && selected.stage === "new" && !selected.closed_at;
+  const next = triage ? nextFresh(board.roles, selected.gid) : null;
+  const nextNew = triage ? (next ? { href: hrefFor(next.role.gid), left: next.left } : null) : undefined;
   // Feeds, and careers pages, which each check now reads too (src/lib/jobs/careers-read.ts).
   const feeds = board.sources.filter((s) => s.active && (s.kind !== "link" || s.careers_url));
   const stale = !board.lastRead || now().getTime() - new Date(board.lastRead).getTime() > STALE_MS;
@@ -104,6 +114,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           body={detail?.ok ? detail.value.body : ""}
           events={detail?.ok ? detail.value.events : []}
           closeHref={closeHref}
+          nextNew={nextNew}
           loadError={detail && !detail.ok ? detail.error : null}
         />
       )}
