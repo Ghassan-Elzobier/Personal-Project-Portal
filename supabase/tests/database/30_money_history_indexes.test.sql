@@ -80,7 +80,8 @@ from (select m, pg_temp.week_start() - 30 * m, -3000 - (m % 3) * 100, 'EXAMPLE G
       values (5000, current_date, -9000::bigint, 'EXAMPLE GYM', 'example-gym', 'subscriptions'),
              (5001, current_date, 3000::bigint, 'EXAMPLE GYM', 'example-gym', 'subscriptions')) s (n, d, p, t, mk, c);
 
-insert into fx values ('grocer_month', (select -sum(pence) from portal.bank_transactions
+-- On the 1st, no grocer payment falls in this month yet (the first is yesterday), so 0.
+insert into fx values ('grocer_month', (select coalesce(-sum(pence), 0) from portal.bank_transactions
   where merchant_key = 'example-grocer' and made_on >= date_trunc('month', current_date)::date)::text);
 
 select pg_temp.act_as((select v::uuid from fx where k = 'owner'));

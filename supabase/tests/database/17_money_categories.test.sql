@@ -88,7 +88,7 @@ select public.money_ingest_transactions((select v::bigint from fx where k = 'run
     pg_temp.row('a', current_date - 2, -1234, 'SAINSBURYS S/MKTS LONDON', 'sainsburys-smkts'),
     pg_temp.row('b', current_date - 2, -1800, 'EXAMPLE TAKEAWAY ORDER', 'example-takeaway'),
     pg_temp.row('c', current_date - 40, -900, 'EXAMPLE TAKEAWAY ORDER OLD', 'example-takeaway'),
-    pg_temp.row('d', current_date - 1, -350, 'EXAMPLE CAFE', 'example-cafe')),
+    pg_temp.row('d', current_date, -350, 'EXAMPLE CAFE', 'example-cafe')),
   '[]'::jsonb);
 select public.money_sync_end((select v::bigint from fx where k = 'run'), 'ok');
 
