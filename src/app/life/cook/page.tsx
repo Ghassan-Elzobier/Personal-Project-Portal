@@ -57,6 +57,7 @@ export default async function CookPage({ searchParams }: { searchParams: Promise
               recipe: r,
               portions: c.portions,
               scale: c.scale,
+              meat: c.meat,
               freeze: freezeCount(plan, c, v.placements),
               date: c.date,
               cooked: cookBatches(s, v.start, c.id).length > 0,

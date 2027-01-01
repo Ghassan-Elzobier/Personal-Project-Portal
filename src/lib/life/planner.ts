@@ -30,6 +30,11 @@ export type Cook = {
   scale: number;
   /** Portions this much bigger than the target (at most 1.15), to finish a whole pack. */
   round?: number;
+  /**
+   * Meat cooked past the recipe's amount to finish a pack, by ingredient: 1.06 is 6%
+   * more of it, with the rest of the dish as it was (meat-packs.ts).
+   */
+  meat?: Record<string, number>;
   /** Why the planner picked it, in a few words. */
   why?: string[];
   /**

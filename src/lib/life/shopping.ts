@@ -19,7 +19,7 @@ import {
 } from "./ingredients.ts";
 import { packProblem } from "./pack.ts";
 import { cheapestMix } from "./pack-sizes.ts";
-import type { DateBefore, DroppedBefore, FrozenOnArrival, Placement, WeekPlan } from "./planner.ts";
+import type { Cook, DateBefore, DroppedBefore, FrozenOnArrival, Placement, WeekPlan } from "./planner.ts";
 import { recipe, type Recipe } from "./recipes.ts";
 
 export type Product = {
@@ -128,13 +128,18 @@ export type Need = {
   at?: Use[];
 };
 
-/** Ingredients for one batch of a recipe at a portion count and size. */
-export function linesFor(r: Recipe, portions: number, scale: number): { item: string; qty: number }[] {
+/** Ingredients for one batch of a recipe at a portion count and size, with any extra meat its cook takes (`Cook.meat`). */
+export function linesFor(
+  r: Recipe,
+  portions: number,
+  scale: number,
+  meat: Cook["meat"] = {},
+): { item: string; qty: number }[] {
   const k = (portions / r.portions) * scale;
   return r.lines.map((l) => {
     const ing = INGREDIENTS.get(l.item);
     const qty = ing ? fromGrams(ing, toGrams(ing, l.qty, l.unit)) : l.qty;
-    return { item: l.item, qty: qty * k };
+    return { item: l.item, qty: qty * k * (meat[l.item] ?? 1) };
   });
 }
 
@@ -160,7 +165,7 @@ export function weekNeeds(
   for (const c of plan.cooks) {
     const r = recipe(c.recipe);
     if (!r || done.cooked?.has(c.id)) continue;
-    for (const l of linesFor(r, c.portions, c.scale)) put(l.item, l.qty, c.date, r.name, c.start);
+    for (const l of linesFor(r, c.portions, c.scale, c.meat)) put(l.item, l.qty, c.date, r.name, c.start);
   }
   for (const p of placements) {
     if ((p.source !== "daily" && p.source !== "fresh") || !p.recipe) continue;
@@ -1042,9 +1047,14 @@ export function putBackFood(food: { item: string; qty: number }[], stock: StockR
 }
 
 /** What a cook takes out of the kitchen, staples aside: `stapleUse` (staples-count.ts) counts those. */
-export function cookUse(r: Recipe, portions: number, scale: number): { item: string; qty: number }[] {
+export function cookUse(
+  r: Recipe,
+  portions: number,
+  scale: number,
+  meat?: Cook["meat"],
+): { item: string; qty: number }[] {
   const merged = new Map<string, number>();
-  for (const l of linesFor(r, portions, scale)) {
+  for (const l of linesFor(r, portions, scale, meat)) {
     if (INGREDIENTS.get(l.item)?.staple) continue;
     merged.set(l.item, (merged.get(l.item) ?? 0) + l.qty);
   }

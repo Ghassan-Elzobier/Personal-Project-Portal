@@ -4,6 +4,7 @@
 // (Food Standards Agency: the 4 Cs; cool and chill within 2 hours, rice within 1).
 // Pure, so it is tested.
 
+import type { Cook } from "./planner.ts";
 import { addDays } from "../dates/week.ts";
 import { INGREDIENTS, type Aisle, type Raw } from "./ingredients.ts";
 import type { Recipe } from "./recipes.ts";
@@ -16,6 +17,8 @@ export type PrepCook = {
   recipe: Recipe;
   portions: number;
   scale: number;
+  /** Extra meat to finish a pack, as the plan has it. */
+  meat?: Cook["meat"];
   /** Portions that go in the freezer. */
   freeze: number;
   date: string;
@@ -69,7 +72,7 @@ export function preheats(r: Recipe): { kit: "oven" | "air fryer"; c: number }[] 
 export function cookPlan(cooks: PrepCook[]): CookPlan {
   const handsOff = (r: Recipe) => r.totalMin - r.activeMin;
   const order = [...cooks].sort((a, b) => handsOff(b.recipe) - handsOff(a.recipe));
-  const lines = order.map((c) => ({ c, lines: linesFor(c.recipe, c.portions, c.scale) }));
+  const lines = order.map((c) => ({ c, lines: linesFor(c.recipe, c.portions, c.scale, c.meat) }));
   const many = order.length > 1;
 
   // Each ingredient once, with its total and, across two dishes, its split.
