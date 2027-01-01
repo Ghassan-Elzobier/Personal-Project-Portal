@@ -7,7 +7,7 @@ import { loadStudy } from "@/lib/study/load";
 import { PLANS } from "@/lib/study/plans";
 import { recallSummary, shareRoadmap, type SharedPhase } from "@/lib/study/shared-roadmap";
 import { formatHours } from "@/lib/tasks/session-log";
-import { Empty, PageHeader, SectionTitle } from "@/components/ui";
+import { Empty, Fold, PageHeader, SectionTitle } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Roadmap" };
 export const dynamic = "force-dynamic";
@@ -181,8 +181,7 @@ function SharedPhaseCard({ phase: p, today }: { phase: SharedPhase; today: strin
           <span className="text-body">{p.exit}</span>
         </p>
         {p.links.length > 0 && (
-          <details>
-            <summary className="cursor-pointer text-sm text-body hover:text-white">How the plans connect here</summary>
+          <Fold title="How the plans connect here">
             <ul className="mt-2 space-y-1 text-sm text-body">
               {p.links.map((l, i) => (
                 <li key={i}>
@@ -193,7 +192,7 @@ function SharedPhaseCard({ phase: p, today }: { phase: SharedPhase; today: strin
                 </li>
               ))}
             </ul>
-          </details>
+          </Fold>
         )}
       </div>
     </details>
