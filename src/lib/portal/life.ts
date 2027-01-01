@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { reportCaught } from "../errors/report-caught";
 import { afterTaking, cooksToLog, eatenBeforeCooked, takenFromStock, type CookedNote } from "../life/cooked";
+import { cupboardEdits, heldNow, type CupboardEdit } from "../life/cupboard-edit";
 import { INGREDIENTS, isSainsburysProduct, type PackUnit } from "../life/ingredients";
 import { keepingChanges, keepingProblem, type Keeping } from "../life/keeping";
 import { lowestKg } from "../life/gym/program";
@@ -900,6 +901,29 @@ export function editStock(item: string, qty: number, given: Keeping | null): Pro
     );
     if (moves.length) await store.changeStock(moves, "add");
     return {};
+  });
+}
+
+/**
+ * The kitchen corrected in one go from what the owner says is there, for Claude
+ * (cupboard-edit.ts): every item is saved, or none when one can't be. Answers what
+ * each held before.
+ */
+export function editCupboard(
+  edits: CupboardEdit[],
+): Promise<Result<{ before: { item: string; name: string; held: ReturnType<typeof heldNow> }[] }>> {
+  return run(async () => {
+    const s = await state();
+    const planned = cupboardEdits(s.stock, edits, s.today);
+    if ("problems" in planned) throw new store.LifeError(["Nothing was saved.", ...planned.problems].join(" "));
+    if (planned.changes.length) await store.changeStock(planned.changes, "add");
+    return {
+      before: planned.items.map((item) => ({
+        item,
+        name: INGREDIENTS.get(item)!.name,
+        held: heldNow(s.stock, item, s.today),
+      })),
+    };
   });
 }
 

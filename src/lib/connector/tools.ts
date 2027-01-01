@@ -26,6 +26,7 @@ import { CODE_MAP, PARTS, RENDERER, VIEWS, allFindings, codeLabel, viewById, vie
 import { achieved, latestResults } from "../lab/results";
 import { loadStudy } from "../study/load";
 import { err, ok, type Json, type Tool, type ToolResult } from "../mcp/tool";
+import { KITCHEN_INSTRUCTIONS, KITCHEN_TOOLS } from "./kitchen";
 import { LIFE_INSTRUCTIONS, LIFE_TOOLS } from "./life";
 import { TODO_TOOLS, todoForClaude } from "../life/todos/connector";
 import { loadTodos } from "../life/todos/operations";
@@ -983,6 +984,7 @@ export const TOOLS: Tool[] = [
     },
   },
   ...LIFE_TOOLS,
+  ...KITCHEN_TOOLS,
   ...TODO_TOOLS,
   ...MONEY_TOOLS,
   ...TUTOR_TOOLS,
@@ -1002,6 +1004,7 @@ export const INSTRUCTIONS = [
   "For GPU questions, look in the owner's PMPP: search_pmpp with a few key words, then read_pmpp for the pages that matter. Cite section and page (\"PMPP 4.5, p. 225\"), explain in your own words and quote only a sentence or two. Vulkan words are translated to the book's CUDA words for you.",
   "For the renderer, call explain_renderer first; the owner sees the same diagrams at /lab. Each view has check-yourself questions: ask one and let the owner predict before you explain.",
   LIFE_INSTRUCTIONS,
+  KITCHEN_INSTRUCTIONS,
   MONEY_INSTRUCTIONS,
   TUTOR_INSTRUCTIONS,
   CLIENT_INSTRUCTIONS,
