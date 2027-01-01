@@ -3,7 +3,8 @@ import Link from "next/link";
 import { requireOwner } from "@/lib/auth/access";
 import { loadLife } from "@/lib/life/load";
 import { portionMacros, verdict } from "@/lib/life/nutrition";
-import { RECIPES, type Cuisine } from "@/lib/life/recipes";
+import { menuStatus } from "@/lib/life/menu";
+import { CUISINES, RECIPES, type Cuisine } from "@/lib/life/recipes";
 import { Chip, ErrorNote } from "@/components/ui";
 import { Stars } from "../kit";
 import { LifeHeader } from "../parts";
@@ -11,17 +12,7 @@ import { LifeHeader } from "../parts";
 export const metadata: Metadata = { title: "Recipes" };
 export const dynamic = "force-dynamic";
 
-const FILTERS: (Cuisine | "All")[] = [
-  "All",
-  "Italian",
-  "Middle Eastern",
-  "Chinese & SE Asian",
-  "Indian",
-  "Caribbean & West African",
-  "British & American",
-  "Breakfast",
-  "Shake",
-];
+const FILTERS: (Cuisine | "All")[] = ["All", ...CUISINES];
 
 export default async function RecipesPage({
   searchParams,
@@ -47,11 +38,9 @@ export default async function RecipesPage({
     stars: s.ratings.find((x) => x.recipe === r.key)?.stars ?? null,
   }))
     .filter((x) => filter === "All" || x.r.cuisine === filter)
-    .filter((x) => showAll || (x.v.ok && x.v.disliked.length === 0 && !s.profile.hidden.includes(x.r.key)));
+    .filter((x) => showAll || menuStatus(x.r, s.profile, x.v) === "on");
   const hidden = RECIPES.filter(
-    (r) =>
-      (filter === "All" || r.cuisine === filter) &&
-      (!verdict(r, s.profile.food).ok || s.profile.hidden.includes(r.key)),
+    (r) => (filter === "All" || r.cuisine === filter) && menuStatus(r, s.profile) === "off",
   ).length;
   const href = (c: string, all = showAll) => {
     const q = new URLSearchParams();

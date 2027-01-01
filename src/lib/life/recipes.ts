@@ -22,6 +22,17 @@ export type Cuisine =
   | "British & American"
   | "Breakfast"
   | "Shake";
+/** Every cuisine a recipe can have, in the Recipes page's order. */
+export const CUISINES: readonly Cuisine[] = [
+  "Italian",
+  "Middle Eastern",
+  "Chinese & SE Asian",
+  "Indian",
+  "Caribbean & West African",
+  "British & American",
+  "Breakfast",
+  "Shake",
+];
 export type Kit = "oven" | "hob" | "air fryer" | "blender";
 
 export type Line = {
