@@ -70,7 +70,7 @@ test("Claude corrects fresh food, its date and the freezer, and the Cupboard sho
       await expect(row(page, "Chorizo")).toHaveCount(0);
 
       const [added] = await update(claude, [{ item: "chorizo", amount: 150, unit: "g", good_until: "2026-11-18" }]);
-      expect(added).toMatchObject({ name: "Chorizo", before: { amount: 0 }, now: { amount: 150 } });
+      expect(added).toMatchObject({ name: "Cooking chorizo", before: { amount: 0 }, now: { amount: 150 } });
       await page.reload();
       await expect(row(page, "Chorizo")).toContainText("150 g");
       await expect(row(page, "Chorizo")).toContainText("use soon");
